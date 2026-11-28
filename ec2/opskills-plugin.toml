@@ -1,0 +1,94 @@
+# OpSkills plugin manifest. OpSkills shows these settings as a form and passes each
+# one to the plugin as OPSKILLS_CONFIG_<KEY>.
+name = "ec2"
+title = "Amazon EC2"
+version = "0.1.0"
+type = "inventory"
+description = "Lists EC2 instances as hosts, with instance facts and AWS tags as attributes."
+executable = "opskills-ec2"
+min_opskills = "0.19.0"
+license = "Apache-2.0"
+homepage = "https://github.com/opskills-app/plugins/tree/main/ec2"
+# Server environment variables the plugin may receive: the server's own AWS identity.
+env = ["AWS_*"]
+
+[[settings]]
+key = "REGIONS"
+label = "Regions"
+type = "list"
+default = "us-east-1"
+help = "Regions to list, like us-east-1, eu-west-1, or all for every region the account has enabled."
+
+[[settings]]
+key = "STATES"
+label = "Instance states"
+type = "list"
+default = "running"
+help = "Only instances in these states, like running, stopped. Leave empty for every state."
+
+[[settings]]
+key = "FILTERS"
+label = "EC2 filters"
+type = "text"
+help = "EC2 API filters, Name=Value1,Value2 separated by semicolons, like tag:Environment=prod;instance-type=t3.*"
+
+[[settings]]
+key = "ADDRESS"
+label = "Connect to"
+type = "choice"
+choices = ["private_ip", "private_dns", "public_ip", "public_dns"]
+default = "private_ip"
+help = "The address SSH connects to, for sources with SSH settings."
+
+[[settings]]
+key = "TAG_KEYS"
+label = "AWS tags that become OpSkills tags"
+type = "list"
+help = "AWS tag keys whose values become tags, like Role, Team. Commas in a value give several tags."
+
+[[settings]]
+key = "EXTRA_TAGS"
+label = "Tags for every instance"
+type = "list"
+default = "ec2"
+
+[[settings]]
+key = "ACCESS_KEY_ID"
+label = "Access key ID"
+type = "secret"
+help = "Leave empty to use the OpSkills server's own AWS identity (instance profile, ECS or EKS)."
+
+[[settings]]
+key = "SECRET_ACCESS_KEY"
+label = "Secret access key"
+type = "secret"
+
+[[settings]]
+key = "SESSION_TOKEN"
+label = "Session token"
+type = "secret"
+help = "Only for temporary credentials."
+
+[[settings]]
+key = "ROLE_ARN"
+label = "Role to assume"
+type = "text"
+help = "An IAM role ARN to assume, for example in another account."
+
+[[settings]]
+key = "EXTERNAL_ID"
+label = "External ID"
+type = "text"
+help = "The external ID the role's trust policy asks for, if any."
+
+[[settings]]
+key = "ENDPOINT"
+label = "Endpoint"
+type = "text"
+help = "Another EC2 and STS endpoint URL, for VPC endpoints or testing. Leave empty for AWS."
+
+[[settings]]
+key = "PROXY"
+label = "HTTPS proxy"
+type = "text"
+help = "A proxy URL like http://proxy.example:3128, if the server reaches AWS through one."

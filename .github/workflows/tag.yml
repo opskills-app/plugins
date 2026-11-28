@@ -1,0 +1,58 @@
+name: Tag releases
+
+# Merges to main: for each plugin whose manifest names a version that has no tag yet and
+# whose release notes exist (<plugin>/releases/v<version>.md), tag the merge commit
+# <plugin>-v<version> and start the Release workflow on that tag. A tag made with the
+# workflow token doesn't start workflows by itself, so this job starts it.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "*/opskills-plugin.toml"
+      - "*/releases/**"
+      - .github/workflows/tag.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tag-releases
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the tags
+      actions: write # start the release workflow
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tag new versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for manifest in */opskills-plugin.toml; do
+            dir=$(dirname "$manifest")
+            name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$manifest" | head -1)
+            version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -1)
+            tag="$name-v$version"
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+              echo "$tag already exists."
+              continue
+            fi
+            if [ ! -s "$dir/releases/v$version.md" ]; then
+              echo "::notice::$manifest is at $version but $dir/releases/v$version.md is missing, so $tag isn't tagged yet."
+              continue
+            fi
+            git tag -a "$tag" -m "OpSkills plugin $name $version" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+            gh workflow run release.yml --ref "$tag"
+            echo "### Tagged $tag on ${GITHUB_SHA:0:7} and started the release" >> "$GITHUB_STEP_SUMMARY"
+          done

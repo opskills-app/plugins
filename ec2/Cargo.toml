@@ -1,0 +1,17 @@
+[package]
+name = "opskills-ec2"
+version = "0.1.0"
+description = "OpSkills inventory plugin: Amazon EC2 instances as hosts"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+hex = "0.4.3"
+hmac = "0.13.0"
+quick-xml = "0.42.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.2"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "json"] }

@@ -1,0 +1,74 @@
+name: Checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RUST_VERSION: "1.100"
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      moto:
+        image: motoserver/moto:5.2.5
+        ports: ["5055:5000"]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
+          rustup default "$RUST_VERSION"
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Manifests
+        run: python3 scripts/check.py
+
+      - name: Shell scripts
+        run: shellcheck scripts/*.sh */tests/*.sh
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
+      - name: EC2 against moto
+        env:
+          MOTO: http://127.0.0.1:5055
+        run: |
+          cargo build --locked -p opskills-ec2
+          ec2/tests/moto.sh target/debug/opskills-ec2
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust, zig and cargo-zigbuild
+        run: scripts/toolchain.sh
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build every plugin for Linux amd64 and arm64
+        run: |
+          for m in */opskills-plugin.toml; do scripts/build.sh "$(dirname "$m")"; done
+          ls -l dist

@@ -1,0 +1,154 @@
+name: Release
+
+# On a plugin tag (<plugin>-v<version>): build it for Linux amd64 and arm64, attest and
+# publish the release with a catalog entry, then rebuild and sign catalog.json from
+# every release and publish it on the fixed "catalog" release.
+
+on:
+  push:
+    tags: ["*-v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      plugin: ${{ steps.which.outputs.plugin }}
+      version: ${{ steps.which.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Which plugin
+        id: which
+        run: |
+          tag="$GITHUB_REF_NAME"
+          plugin="${tag%-v*}"
+          version="${tag##*-v}"
+          manifest="$plugin/opskills-plugin.toml"
+          [ -f "$manifest" ] || { echo "::error::No plugin folder $plugin for tag $tag."; exit 1; }
+          [ "$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -1)" = "$version" ] || { echo "::error::$manifest isn't at $version."; exit 1; }
+          [ -s "$plugin/releases/v$version.md" ] || { echo "::error::$plugin/releases/v$version.md is missing."; exit 1; }
+          echo "plugin=$plugin" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust, zig and cargo-zigbuild
+        run: scripts/toolchain.sh
+
+      - name: Build
+        run: scripts/build.sh "${{ steps.which.outputs.plugin }}"
+
+      - name: Checksums and catalog entry
+        env:
+          PLUGIN: ${{ steps.which.outputs.plugin }}
+          VERSION: ${{ steps.which.outputs.version }}
+        run: |
+          cd dist
+          sha256sum ./*.tar.gz | sed 's# \./# #' > SHA256SUMS
+          cat SHA256SUMS
+          python3 - <<'PY'
+          import datetime, json, os, tomllib
+          plugin, version = os.environ["PLUGIN"], os.environ["VERSION"]
+          repo, tag = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF_NAME"]
+          m = tomllib.load(open(f"../{plugin}/opskills-plugin.toml", "rb"))
+          sums = dict(reversed(line.split()) for line in open("SHA256SUMS"))
+          downloads = {}
+          for arch in ("amd64", "arm64"):
+              f = f"opskills-plugin-{m['name']}-{version}-linux-{arch}.tar.gz"
+              downloads[f"linux-{arch}"] = {"url": f"https://github.com/{repo}/releases/download/{tag}/{f}", "sha256": sums[f]}
+          entry = {
+              "name": m["name"], "title": m["title"], "type": m["type"], "description": m["description"],
+              "license": m["license"], "homepage": m.get("homepage", f"https://github.com/{repo}"),
+              "release": {
+                  "version": version, "min_opskills": m["min_opskills"],
+                  "released_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "notes": f"https://github.com/{repo}/releases/tag/{tag}", "downloads": downloads,
+              },
+          }
+          json.dump(entry, open("catalog-entry.json", "w"), indent=1)
+          print(json.dumps(entry, indent=1))
+          PY
+
+      - name: Keep the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the provenance attestations
+      attestations: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLUGIN: ${{ needs.build.outputs.plugin }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          {
+            cat "$PLUGIN/releases/v$VERSION.md"
+            echo
+            echo "Install it from **Settings > Plugins** in OpSkills. Each file has a signed build provenance attestation: \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/catalog-entry.json \
+            --title "$PLUGIN $VERSION" --notes-file notes.md --latest=false
+
+  catalog:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: catalog
+    permissions:
+      contents: write # update the catalog release
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build, sign and publish the catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: |
+          python3 scripts/catalog.py "$GITHUB_REPOSITORY" catalog.json
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > key.pem
+          openssl pkeyutl -sign -inkey key.pem -rawin -in catalog.json -out catalog.sig.bin
+          rm -f key.pem
+          base64 -w0 catalog.sig.bin > catalog.json.sig
+          # The signature must check out with the public key in this repo, which OpSkills has built in.
+          openssl pkeyutl -verify -pubin -inkey catalog-public-key.pem -rawin -in catalog.json -sigfile catalog.sig.bin
+          if ! gh release view catalog > /dev/null 2>&1; then
+            gh release create catalog --title "Plugin catalog" --latest=false \
+              --notes "The signed list of every plugin version, which OpSkills reads in Settings > Plugins. Updated by each plugin release."
+          fi
+          gh release upload catalog catalog.json catalog.json.sig --clobber
