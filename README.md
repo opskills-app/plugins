@@ -89,6 +89,13 @@ cargo build --release -p opskills-ec2
 Release builds for Linux (amd64 and arm64, static) use
 [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild): see `scripts/build.sh`.
 
+## License and warranty
+
+The plugins are licensed under the [Apache License 2.0](LICENSE). Unless required by
+applicable law or agreed to in writing, they are distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License
+for the specific language governing permissions and limitations under the License.
+
 ## Security
 
 Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.
