@@ -1,5 +1,5 @@
 [workspace]
-members = ["ec2"]
+members = ["ansible", "ec2"]
 resolver = "3"
 
 [workspace.package]

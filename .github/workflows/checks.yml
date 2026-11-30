@@ -55,6 +55,18 @@ jobs:
           cargo build --locked -p opskills-ec2
           ec2/tests/moto.sh target/debug/opskills-ec2
 
+      - name: Python files
+        run: python3 -m py_compile */files/*/*.py */tests/*.py
+
+      # The Ansible plugin with a real ansible-playbook, against a stand-in for the
+      # OpSkills bridge that runs each host's commands in a folder of its own.
+      - name: Ansible with ansible-playbook
+        run: |
+          pipx install --quiet "ansible-core>=2.17,<2.21"
+          ansible --version | head -1
+          cargo build --locked -p opskills-ansible
+          ansible/tests/local.sh target/debug/opskills-ansible
+
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

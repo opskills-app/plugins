@@ -1,0 +1,403 @@
+# OpSkills plugin manifest. OpSkills shows each step's and source's settings as a form and
+# passes each one to the plugin as OPSKILLS_CONFIG_<KEY>.
+name = "ansible"
+title = "Ansible"
+version = "0.1.0"
+description = "Run Ansible playbooks and modules on a runbook's hosts, through OpSkills' agents and SSH hosts, and list an Ansible inventory's hosts."
+executable = "opskills-ansible"
+min_opskills = "0.32.0"
+license = "Apache-2.0"
+homepage = "https://github.com/opskills-app/plugins/tree/main/ansible"
+# Server environment variables the plugin may receive: Ansible's own settings.
+env = ["ANSIBLE_*"]
+
+[[provides]]
+type = "step"
+name = "playbook"
+title = "Run a playbook"
+description = "Runs a playbook file that is on the OpSkills server, on the hosts of the run."
+scope = "group"
+bridge = true
+args = ["step", "playbook"]
+
+[[provides.settings]]
+key = "PLAYBOOK"
+label = "Playbook"
+type = "text"
+required = true
+help = "The playbook file on the OpSkills server, like /srv/ansible/site.yml, or a path inside the project folder."
+
+[[provides.settings]]
+key = "PROJECT_DIR"
+label = "Project folder"
+type = "text"
+help = "A folder on the OpSkills server to run in: its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
+
+[[provides.settings]]
+key = "EXTRA_VARS"
+label = "Extra variables"
+type = "block"
+help = "Variables for the playbook, as YAML or JSON. They can use the runbook's inputs, like version: {{ inputs.version }}."
+
+[[provides.settings]]
+key = "TAGS"
+label = "Tags"
+type = "list"
+help = "Run only the plays and tasks with these tags."
+
+[[provides.settings]]
+key = "SKIP_TAGS"
+label = "Skip tags"
+type = "list"
+help = "Leave out the plays and tasks with these tags."
+
+[[provides.settings]]
+key = "CHECK"
+label = "Check mode"
+type = "boolean"
+help = "Make no changes: report what would change."
+
+[[provides.settings]]
+key = "DIFF"
+label = "Show differences"
+type = "boolean"
+help = "Show what changes in files and templates."
+
+[[provides.settings]]
+key = "BECOME"
+label = "Become another user"
+type = "boolean"
+help = "Run tasks as another user on the hosts. Through an agent, tasks already run as root."
+
+[[provides.settings]]
+key = "BECOME_USER"
+label = "Become user"
+type = "text"
+help = "The user to become. Left empty, root."
+
+[[provides.settings]]
+key = "BECOME_METHOD"
+label = "Become method"
+type = "choice"
+default = "sudo"
+choices = ["sudo", "su", "doas"]
+help = "How to become that user."
+
+[[provides.settings]]
+key = "BECOME_PASSWORD"
+label = "Become password"
+type = "secret"
+help = "The password for becoming that user, when it needs one."
+
+[[provides.settings]]
+key = "VAULT_PASSWORD"
+label = "Ansible Vault password"
+type = "secret"
+help = "The password for files and values encrypted with Ansible Vault."
+
+[[provides.settings]]
+key = "FORKS"
+label = "Hosts at once"
+type = "number"
+help = "How many hosts Ansible works on at the same time. Left empty, Ansible's own setting (5)."
+
+[[provides.settings]]
+key = "VERBOSITY"
+label = "Verbosity"
+type = "choice"
+default = "0"
+choices = ["0", "1", "2", "3", "4"]
+help = "How much Ansible says: 0 is its normal output, 4 the most."
+
+[[provides.settings]]
+key = "COMMAND_TIMEOUT"
+label = "Command timeout"
+type = "number"
+default = "600"
+help = "Seconds one command on a host may take."
+
+[[provides.settings]]
+key = "EXTRA_ARGS"
+label = "Extra arguments"
+type = "text"
+help = "More arguments for ansible-playbook, like --start-at-task 'Restart nginx'. The hosts come from the runbook, so --limit, --inventory and --connection are refused."
+
+[[provides.settings]]
+key = "CONFIG_FILE"
+label = "Ansible config file"
+type = "text"
+help = "An ansible.cfg on the OpSkills server to use instead of the project folder's."
+
+[[provides.settings]]
+key = "ANSIBLE_BIN"
+label = "Ansible's folder"
+type = "text"
+help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the server's PATH."
+
+[[provides]]
+type = "step"
+name = "inline"
+title = "Run an inline playbook"
+description = "Runs a playbook written in the step, on the hosts of the run."
+scope = "group"
+bridge = true
+args = ["step", "inline"]
+
+[[provides.settings]]
+key = "PLAYBOOK_TEXT"
+label = "Playbook"
+type = "block"
+required = true
+help = "The playbook, as YAML. hosts: all means the hosts this step runs for; a tag of the run's hosts is a group."
+
+[[provides.settings]]
+key = "PROJECT_DIR"
+label = "Project folder"
+type = "text"
+help = "A folder on the OpSkills server to run in: its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
+
+[[provides.settings]]
+key = "EXTRA_VARS"
+label = "Extra variables"
+type = "block"
+help = "Variables for the playbook, as YAML or JSON. They can use the runbook's inputs, like version: {{ inputs.version }}."
+
+[[provides.settings]]
+key = "TAGS"
+label = "Tags"
+type = "list"
+help = "Run only the plays and tasks with these tags."
+
+[[provides.settings]]
+key = "SKIP_TAGS"
+label = "Skip tags"
+type = "list"
+help = "Leave out the plays and tasks with these tags."
+
+[[provides.settings]]
+key = "CHECK"
+label = "Check mode"
+type = "boolean"
+help = "Make no changes: report what would change."
+
+[[provides.settings]]
+key = "DIFF"
+label = "Show differences"
+type = "boolean"
+help = "Show what changes in files and templates."
+
+[[provides.settings]]
+key = "BECOME"
+label = "Become another user"
+type = "boolean"
+help = "Run tasks as another user on the hosts. Through an agent, tasks already run as root."
+
+[[provides.settings]]
+key = "BECOME_USER"
+label = "Become user"
+type = "text"
+help = "The user to become. Left empty, root."
+
+[[provides.settings]]
+key = "BECOME_METHOD"
+label = "Become method"
+type = "choice"
+default = "sudo"
+choices = ["sudo", "su", "doas"]
+help = "How to become that user."
+
+[[provides.settings]]
+key = "BECOME_PASSWORD"
+label = "Become password"
+type = "secret"
+help = "The password for becoming that user, when it needs one."
+
+[[provides.settings]]
+key = "VAULT_PASSWORD"
+label = "Ansible Vault password"
+type = "secret"
+help = "The password for files and values encrypted with Ansible Vault."
+
+[[provides.settings]]
+key = "FORKS"
+label = "Hosts at once"
+type = "number"
+help = "How many hosts Ansible works on at the same time. Left empty, Ansible's own setting (5)."
+
+[[provides.settings]]
+key = "VERBOSITY"
+label = "Verbosity"
+type = "choice"
+default = "0"
+choices = ["0", "1", "2", "3", "4"]
+help = "How much Ansible says: 0 is its normal output, 4 the most."
+
+[[provides.settings]]
+key = "COMMAND_TIMEOUT"
+label = "Command timeout"
+type = "number"
+default = "600"
+help = "Seconds one command on a host may take."
+
+[[provides.settings]]
+key = "EXTRA_ARGS"
+label = "Extra arguments"
+type = "text"
+help = "More arguments for ansible-playbook, like --start-at-task 'Restart nginx'. The hosts come from the runbook, so --limit, --inventory and --connection are refused."
+
+[[provides.settings]]
+key = "CONFIG_FILE"
+label = "Ansible config file"
+type = "text"
+help = "An ansible.cfg on the OpSkills server to use instead of the project folder's."
+
+[[provides.settings]]
+key = "ANSIBLE_BIN"
+label = "Ansible's folder"
+type = "text"
+help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the server's PATH."
+
+[[provides]]
+type = "step"
+name = "module"
+title = "Run a module"
+description = "Runs one Ansible module on the hosts of the run, like ping, package or service."
+scope = "group"
+bridge = true
+args = ["step", "module"]
+
+[[provides.settings]]
+key = "MODULE"
+label = "Module"
+type = "text"
+required = true
+help = "The module's name, like ansible.builtin.service."
+
+[[provides.settings]]
+key = "ARGS"
+label = "Arguments"
+type = "text"
+help = "The module's arguments, like name=nginx state=restarted."
+
+[[provides.settings]]
+key = "PROJECT_DIR"
+label = "Project folder"
+type = "text"
+help = "A folder on the OpSkills server to run in: its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
+
+[[provides.settings]]
+key = "EXTRA_VARS"
+label = "Extra variables"
+type = "block"
+help = "Variables for the playbook, as YAML or JSON. They can use the runbook's inputs, like version: {{ inputs.version }}."
+
+[[provides.settings]]
+key = "CHECK"
+label = "Check mode"
+type = "boolean"
+help = "Make no changes: report what would change."
+
+[[provides.settings]]
+key = "DIFF"
+label = "Show differences"
+type = "boolean"
+help = "Show what changes in files and templates."
+
+[[provides.settings]]
+key = "BECOME"
+label = "Become another user"
+type = "boolean"
+help = "Run tasks as another user on the hosts. Through an agent, tasks already run as root."
+
+[[provides.settings]]
+key = "BECOME_USER"
+label = "Become user"
+type = "text"
+help = "The user to become. Left empty, root."
+
+[[provides.settings]]
+key = "BECOME_METHOD"
+label = "Become method"
+type = "choice"
+default = "sudo"
+choices = ["sudo", "su", "doas"]
+help = "How to become that user."
+
+[[provides.settings]]
+key = "BECOME_PASSWORD"
+label = "Become password"
+type = "secret"
+help = "The password for becoming that user, when it needs one."
+
+[[provides.settings]]
+key = "VAULT_PASSWORD"
+label = "Ansible Vault password"
+type = "secret"
+help = "The password for files and values encrypted with Ansible Vault."
+
+[[provides.settings]]
+key = "FORKS"
+label = "Hosts at once"
+type = "number"
+help = "How many hosts Ansible works on at the same time. Left empty, Ansible's own setting (5)."
+
+[[provides.settings]]
+key = "VERBOSITY"
+label = "Verbosity"
+type = "choice"
+default = "0"
+choices = ["0", "1", "2", "3", "4"]
+help = "How much Ansible says: 0 is its normal output, 4 the most."
+
+[[provides.settings]]
+key = "COMMAND_TIMEOUT"
+label = "Command timeout"
+type = "number"
+default = "600"
+help = "Seconds one command on a host may take."
+
+[[provides.settings]]
+key = "EXTRA_ARGS"
+label = "Extra arguments"
+type = "text"
+help = "More arguments for ansible-playbook, like --start-at-task 'Restart nginx'. The hosts come from the runbook, so --limit, --inventory and --connection are refused."
+
+[[provides.settings]]
+key = "CONFIG_FILE"
+label = "Ansible config file"
+type = "text"
+help = "An ansible.cfg on the OpSkills server to use instead of the project folder's."
+
+[[provides.settings]]
+key = "ANSIBLE_BIN"
+label = "Ansible's folder"
+type = "text"
+help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the server's PATH."
+
+[[provides]]
+type = "inventory"
+name = "inventory"
+title = "Ansible inventory"
+description = "Lists the hosts of an Ansible inventory on the OpSkills server: groups become tags, variables become attributes."
+args = ["inventory"]
+
+[[provides.settings]]
+key = "PATH"
+label = "Inventory"
+type = "text"
+required = true
+help = "An inventory file or folder on the OpSkills server, like /srv/ansible/inventory/hosts.yml."
+
+[[provides.settings]]
+key = "READER"
+label = "Read it with"
+type = "choice"
+default = "auto"
+choices = ["auto", "ansible", "builtin"]
+help = "auto uses ansible-inventory when it is installed on the server, which also reads dynamic inventories; builtin reads plain INI and YAML files without Ansible."
+
+[[provides.settings]]
+key = "ANSIBLE_BIN"
+label = "Ansible's folder"
+type = "text"
+help = "The folder ansible-inventory is in, when it isn't on the server's PATH."
