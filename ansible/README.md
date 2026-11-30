@@ -7,12 +7,16 @@ pinned. Ansible needs no login of its own on any host, and no SSH key leaves the
 
 The plugin also lists the hosts of an Ansible inventory as OpSkills hosts.
 
-Needs OpSkills 0.32.0 or later, and agents of 0.32.0 or later on the hosts.
+Needs OpSkills 0.32.0 or later, and agents of 0.32.0 or later on the hosts. Running
+Ansible on a host instead of the server needs OpSkills and that host's agent at 0.33.0.
 
 ## Set it up
 
-1. **Install Ansible on the OpSkills server.** The plugin runs `ansible-playbook` there,
-   as the user OpSkills runs as. ansible-core 2.17 or later is tested.
+1. **Install Ansible where it will run.** That is the OpSkills server, where the plugin
+   runs `ansible-playbook` as the user OpSkills runs as; or, from OpSkills 0.33.0, a
+   host with the agent that you pick in the step (see
+   [Running Ansible on another host](#running-ansible-on-another-host)), and then the
+   server needs no Ansible at all. ansible-core 2.17 or later is tested.
 
    - **Packages (.deb):** `apt install ansible-core` on Debian and Ubuntu, or
      `dnf install ansible-core`. For a newer Ansible, install it in a folder of its own
@@ -125,7 +129,26 @@ step.
   any of the runbook's secrets. `no_log: true` in a task works as usual.
 - **Collections and roles** installed for the user OpSkills runs as
   (`ansible-galaxy collection install ...`) are found, as are those in a project folder.
-- **Running Ansible on another machine** than the OpSkills server isn't possible yet.
+
+## Running Ansible on another host
+
+From OpSkills 0.33.0, a step's **Run the plugin on** picks where `ansible-playbook`
+runs: the OpSkills server, or one of the workspace's hosts with the agent. Use it when
+you'd rather not install Ansible on the OpSkills server (the container image has no
+Python), or when your playbooks and their project already live on a host.
+
+- **That host needs** Ansible and an agent of 0.33.0 or later, and it must be the same
+  kind of machine as the OpSkills server (both amd64, or both arm64), because OpSkills
+  sends it the plugin it has installed. The first run sends the plugin; later runs find
+  it there, under `~/.opskills/plugins` of the agent's user.
+- **Paths are that host's.** The playbook, the project folder, the config file and
+  Ansible's folder are looked for on that host. Ansible runs there as root, like any
+  step the agent runs.
+- **The hosts are still reached through OpSkills.** The host that runs Ansible needs no
+  SSH key and no way to the other hosts: each task goes to the OpSkills server, at the
+  address the host's agent uses, and from there to the hosts as always.
+- **It need not be one of the run's hosts.** The runbook's targets say which hosts the
+  playbook is for; this says only where Ansible itself runs.
 
 ## The inventory source
 

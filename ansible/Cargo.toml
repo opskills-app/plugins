@@ -1,6 +1,6 @@
 [package]
 name = "opskills-ansible"
-version = "0.1.0"
+version = "0.1.1"
 description = "OpSkills plugin: Ansible playbooks and modules as runbook steps, and Ansible inventories as hosts"
 edition.workspace = true
 license.workspace = true

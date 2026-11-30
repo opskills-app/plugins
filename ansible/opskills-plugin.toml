@@ -2,7 +2,7 @@
 # passes each one to the plugin as OPSKILLS_CONFIG_<KEY>.
 name = "ansible"
 title = "Ansible"
-version = "0.1.0"
+version = "0.1.1"
 description = "Run Ansible playbooks and modules on a runbook's hosts, through OpSkills' agents and SSH hosts, and list an Ansible inventory's hosts."
 executable = "opskills-ansible"
 min_opskills = "0.32.0"
@@ -15,7 +15,7 @@ env = ["ANSIBLE_*"]
 type = "step"
 name = "playbook"
 title = "Run a playbook"
-description = "Runs a playbook file that is on the OpSkills server, on the hosts of the run."
+description = "Runs a playbook file on the hosts of the run. The file is where the plugin runs: on the OpSkills server, or on the host the step runs the plugin on."
 scope = "group"
 bridge = true
 args = ["step", "playbook"]
@@ -25,13 +25,13 @@ key = "PLAYBOOK"
 label = "Playbook"
 type = "text"
 required = true
-help = "The playbook file on the OpSkills server, like /srv/ansible/site.yml, or a path inside the project folder."
+help = "The playbook file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /srv/ansible/site.yml, or a path inside the project folder."
 
 [[provides.settings]]
 key = "PROJECT_DIR"
 label = "Project folder"
 type = "text"
-help = "A folder on the OpSkills server to run in: its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
+help = "A folder to run in, where the plugin runs (the OpSkills server, unless the step runs it on a host): its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
 
 [[provides.settings]]
 key = "EXTRA_VARS"
@@ -126,13 +126,13 @@ help = "More arguments for ansible-playbook, like --start-at-task 'Restart nginx
 key = "CONFIG_FILE"
 label = "Ansible config file"
 type = "text"
-help = "An ansible.cfg on the OpSkills server to use instead of the project folder's."
+help = "An ansible.cfg, where the plugin runs, to use instead of the project folder's."
 
 [[provides.settings]]
 key = "ANSIBLE_BIN"
 label = "Ansible's folder"
 type = "text"
-help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the server's PATH."
+help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the PATH where the plugin runs."
 
 [[provides]]
 type = "step"
@@ -154,7 +154,7 @@ help = "The playbook, as YAML. hosts: all means the hosts this step runs for; a 
 key = "PROJECT_DIR"
 label = "Project folder"
 type = "text"
-help = "A folder on the OpSkills server to run in: its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
+help = "A folder to run in, where the plugin runs (the OpSkills server, unless the step runs it on a host): its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
 
 [[provides.settings]]
 key = "EXTRA_VARS"
@@ -249,13 +249,13 @@ help = "More arguments for ansible-playbook, like --start-at-task 'Restart nginx
 key = "CONFIG_FILE"
 label = "Ansible config file"
 type = "text"
-help = "An ansible.cfg on the OpSkills server to use instead of the project folder's."
+help = "An ansible.cfg, where the plugin runs, to use instead of the project folder's."
 
 [[provides.settings]]
 key = "ANSIBLE_BIN"
 label = "Ansible's folder"
 type = "text"
-help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the server's PATH."
+help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the PATH where the plugin runs."
 
 [[provides]]
 type = "step"
@@ -283,7 +283,7 @@ help = "The module's arguments, like name=nginx state=restarted."
 key = "PROJECT_DIR"
 label = "Project folder"
 type = "text"
-help = "A folder on the OpSkills server to run in: its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
+help = "A folder to run in, where the plugin runs (the OpSkills server, unless the step runs it on a host): its ansible.cfg, roles and group_vars apply. Left empty, the playbook's own folder."
 
 [[provides.settings]]
 key = "EXTRA_VARS"
@@ -366,13 +366,13 @@ help = "More arguments for ansible-playbook, like --start-at-task 'Restart nginx
 key = "CONFIG_FILE"
 label = "Ansible config file"
 type = "text"
-help = "An ansible.cfg on the OpSkills server to use instead of the project folder's."
+help = "An ansible.cfg, where the plugin runs, to use instead of the project folder's."
 
 [[provides.settings]]
 key = "ANSIBLE_BIN"
 label = "Ansible's folder"
 type = "text"
-help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the server's PATH."
+help = "The folder ansible-playbook is in, like /opt/ansible/bin, when it isn't on the PATH where the plugin runs."
 
 [[provides]]
 type = "inventory"

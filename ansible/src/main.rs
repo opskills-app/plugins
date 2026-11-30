@@ -42,9 +42,19 @@ pub fn program(name: &str) -> Result<std::path::PathBuf, String> {
         None => std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect(),
     };
     folders.iter().map(|d| d.join(name)).find(|p| p.is_file()).ok_or_else(|| match setting("ANSIBLE_BIN") {
-        Some(dir) => format!("There is no {name} in {dir} on the OpSkills server. Check the step's \"Ansible's folder\" setting."),
-        None => format!("{name} isn't installed on the OpSkills server (it isn't on the PATH). Install Ansible there, or set \"Ansible's folder\" to where it is. The plugin's README has the steps."),
+        Some(dir) => format!("There is no {name} in {dir} on {}. Check the \"Ansible's folder\" setting.", here()),
+        None => format!("{name} isn't installed on {} (it isn't on the PATH). Install Ansible there, or set \"Ansible's folder\" to where it is. The plugin's README has the steps.", here()),
     })
+}
+
+/// The machine this runs on, for messages: the OpSkills server, or the enrolled host a
+/// step runs the plugin on (there the agent says which server it belongs to).
+pub fn here() -> String {
+    if std::env::var_os("OPSKILLS_AGENT_SERVER").is_none() {
+        return "the OpSkills server".into();
+    }
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").map(|h| h.trim().to_string()).unwrap_or_default();
+    if name.is_empty() { "the host this step runs the plugin on".into() } else { format!("{name}, the host this step runs the plugin on") }
 }
 
 /// The home folder of the user this runs as, whatever HOME says: OpSkills gives a step
