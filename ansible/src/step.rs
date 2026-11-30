@@ -134,7 +134,7 @@ pub fn run(kind: &str) -> Result<u8, String> {
     if let Some(dir) = &project
         && !dir.is_dir()
     {
-        return Err(format!("The project folder {} isn't a folder on the OpSkills server.", dir.display()));
+        return Err(format!("The project folder {} isn't a folder on {}.", dir.display(), crate::here()));
     }
     let (playbook, folder) = match kind {
         "playbook" => {
@@ -144,7 +144,7 @@ pub fn run(kind: &str) -> Result<u8, String> {
                 _ => given,
             };
             if !path.is_file() {
-                return Err(format!("There is no playbook {} on the OpSkills server.", path.display()));
+                return Err(format!("There is no playbook {} on {}.", path.display(), crate::here()));
             }
             let folder = project.clone().or_else(|| path.parent().map(Path::to_path_buf)).unwrap_or_else(|| work.0.clone());
             (path, folder)
@@ -233,7 +233,7 @@ pub fn run(kind: &str) -> Result<u8, String> {
     cmd.env("OPSKILLS_ANSIBLE_COMMAND_TIMEOUT", setting("COMMAND_TIMEOUT").filter(|t| t.parse::<u32>().is_ok_and(|n| n > 0)).unwrap_or_else(|| "600".into()));
     if let Some(config) = setting("CONFIG_FILE") {
         if !Path::new(&config).is_file() {
-            return Err(format!("There is no Ansible config file {config} on the OpSkills server."));
+            return Err(format!("There is no Ansible config file {config} on {}.", crate::here()));
         }
         cmd.env("ANSIBLE_CONFIG", config);
     }
