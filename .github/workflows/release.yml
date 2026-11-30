@@ -66,7 +66,9 @@ jobs:
               f = f"opskills-plugin-{m['name']}-{version}-linux-{arch}.tar.gz"
               downloads[f"linux-{arch}"] = {"url": f"https://github.com/{repo}/releases/download/{tag}/{f}", "sha256": sums[f]}
           entry = {
-              "name": m["name"], "title": m["title"], "type": m["type"], "description": m["description"],
+              "name": m["name"], "title": m["title"], "description": m["description"],
+              # What it provides: inventory, step, or both.
+              "type": m.get("type") or "+".join(sorted({p["type"] for p in m["provides"]})),
               "license": m["license"], "homepage": m.get("homepage", f"https://github.com/{repo}"),
               "release": {
                   "version": version, "min_opskills": m["min_opskills"],

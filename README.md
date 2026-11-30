@@ -6,6 +6,7 @@ own folder here. Plugins are licensed **Apache-2.0** (the OpSkills core is AGPL-
 
 | Plugin | Type | What it does |
 |---|---|---|
+| [`ansible`](ansible/) | Steps, inventory | Runs Ansible playbooks and modules on a runbook's hosts, through OpSkills' agents and SSH hosts; lists an Ansible inventory's hosts |
 | [`ec2`](ec2/) | Inventory | Lists Amazon EC2 instances as hosts, with instance facts and AWS tags as attributes |
 
 ## Installing a plugin
@@ -13,7 +14,8 @@ own folder here. Plugins are licensed **Apache-2.0** (the OpSkills core is AGPL-
 In OpSkills (0.19.0 or later), a server admin opens **Settings > Plugins** and selects
 **Install**. OpSkills downloads the plugin for its architecture from this repository's
 releases, checks it against the signed catalog, and installs it in its data folder, where
-it survives upgrades. Workspace Admins can then add an inventory source of that type.
+it survives upgrades. Workspace Admins can then add an inventory source of that type, and
+Editors can use the plugin's steps in runbooks (0.32.0 or later).
 
 Servers without internet access can upload a plugin file on the same screen, or put an
 unpacked plugin in the folder set as `plugins.dir` in the server's config.
@@ -67,6 +69,91 @@ last good hosts and shows the error. They have 60 seconds and 4 MB of output. Th
 [OpSkills inventory guide](https://github.com/opskills-app/opskills/blob/main/docs/inventory.md)
 has the document's limits.
 
+### Several things in one plugin, and steps
+
+From OpSkills 0.32.0 a plugin can list what it provides, each thing with its own
+settings and the arguments its program gets for it. The `type` and `settings` at the top
+are left out then:
+
+```toml
+name = "acme"
+title = "Acme"
+version = "0.2.0"
+description = "Deploys with Acme and lists its servers."
+executable = "opskills-acme"
+min_opskills = "0.32.0"
+license = "Apache-2.0"
+
+[[provides]]
+type = "step"                  # a runbook step
+name = "deploy"                # what runbooks call it: plugin acme, step deploy
+title = "Deploy a release"
+args = ["deploy"]              # the program runs as: opskills-acme deploy
+scope = "host"                 # host (the default): once for each host of the run
+                               # group: once for the hosts that go together
+bridge = false                 # true: it runs commands on its hosts through OpSkills
+
+[[provides.settings]]
+key = "RELEASE"
+label = "Release"
+type = "text"                  # also block: text of many lines, like a script
+required = true
+
+[[provides]]
+type = "inventory"
+name = "servers"
+title = "Acme servers"
+args = ["servers"]
+```
+
+**A step's program** runs on the OpSkills server when a run reaches the step, in a folder
+of the run, with `PATH`, `HOME` (that folder), `LANG`, the server variables the
+manifest's `env` allows, the run's `OPSKILLS_RUN_ID`, `OPSKILLS_WORKSPACE`,
+`OPSKILLS_RUNBOOK_ID`, `OPSKILLS_RUNBOOK_NAME`, `OPSKILLS_STARTED_BY`, `OPSKILLS_STEP`,
+`OPSKILLS_STEP_ID`, `OPSKILLS_ATTEMPT`, one `OPSKILLS_INPUT_<NAME>` per input of the
+runbook, `OPSKILLS_PLUGIN_DIR` (the plugin's own folder) and one `OPSKILLS_CONFIG_<KEY>`
+per setting. A text setting can hold the runbook's `{{ ... }}` references, filled in
+before the program runs; a secret setting names one of the runbook's secrets and gets
+its value. The runbook's other secrets don't reach the program.
+
+On standard input it gets a JSON document:
+
+```json
+{"format": 1,
+ "run": {"id": "...", "workspace": "default", "runbook_id": "...", "runbook_name": "Deploy", "started_by": "maria"},
+ "step": {"id": "deploy", "name": "Deploy", "number": 2, "attempt": 1, "plugin": "acme", "provides": "deploy"},
+ "hosts": [{"id": "...", "name": "web-1", "kind": "agent", "tags": ["web"], "attributes": {"env": "prod"}}],
+ "settings": {"RELEASE": "1.4.2"}}
+```
+
+`kind` is `agent`, `ssh` (then with `address`, `port` and `user`) or `server`. A step
+with `scope = "host"` also has `OPSKILLS_HOST_ID` and `OPSKILLS_HOST_NAME`, and one host
+in the document.
+
+What the program prints is the step's output, and its exit code decides whether the step
+succeeds. Two kinds of lines are for OpSkills and aren't shown:
+
+- `::output name=value` hands a value to later steps, as in any step.
+- `::host <host id> ok` and `::host <host id> failed <why>`, in a step with
+  `scope = "group"`, say how single hosts fared. A host reported as failed fails with
+  that reason, a host reported as ok succeeds, and the rest go by the exit code.
+
+**With `bridge = true`** the program also gets `OPSKILLS_BRIDGE_URL` and
+`OPSKILLS_BRIDGE_TOKEN`, good while the step runs, and a `reach` list in its document:
+the hosts the token covers (the step's own, or every host of the workspace when the step
+says so). It runs a command on one of them with:
+
+```
+POST $OPSKILLS_BRIDGE_URL/api/v1/bridge/exec
+Authorization: Bearer $OPSKILLS_BRIDGE_TOKEN
+
+{"host": "<host id or name>", "command": "<run with /bin/sh -c>", "stdin": "<base64>", "timeout_seconds": 600}
+```
+
+and gets `{"exit_code": 0, "stdout": "<base64>", "stderr": "<base64>"}`. OpSkills runs the
+command through the host's agent, or over SSH with the host's pinned keys. Input and each
+output can be up to 32 MB.
+
 To write your own, start from
 [opskills-app/plugin-template](https://github.com/opskills-app/plugin-template).
 
@@ -85,6 +172,9 @@ public key built in and refuses a catalog that isn't signed with it. The catalog
 cargo test
 cargo build --release -p opskills-ec2
 ```
+
+A plugin's `files/` folder holds what goes beside its program in the archive (the
+Ansible plugin's connection and callback plugins).
 
 Release builds for Linux (amd64 and arm64, static) use
 [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild): see `scripts/build.sh`.
