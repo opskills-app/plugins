@@ -19,7 +19,7 @@ env:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       moto:
         image: motoserver/moto:5.2.5
@@ -69,6 +69,13 @@ jobs:
           ansible --version | head -1
           cargo build --locked -p opskills-ansible
           ansible/tests/local.sh target/debug/opskills-ansible
+
+      # The Kubernetes plugin against a real cluster: k3s in a container, a service
+      # account with a token, and every step and the source.
+      - name: Kubernetes against a cluster
+        run: |
+          cargo build --locked -p opskills-kubernetes
+          kubernetes/tests/cluster.sh target/debug/opskills-kubernetes
 
   # Every template through the reader of the OpSkills it says it needs, and the ones that
   # need nothing special run for real, on that server in a container.
