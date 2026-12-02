@@ -21,7 +21,8 @@ for _ in $(seq 1 60); do
 done
 [ -n "$password" ] || { echo "The server didn't start:"; docker logs "$name" 2>&1 | tail -20; exit 1; }
 echo "OpSkills $image is up."
-# The server's own host is Alpine, runs steps as its own user, and has no openssl, aws or Ansible.
+# The server's own host is Alpine, runs steps as its own user, and has no openssl, aws,
+# Ansible, Docker or kubectl.
 python3 tests/run.py --url "http://127.0.0.1:$port" --password "$password" \
-  --local notroot,noopenssl,noaws,noansible,apk \
+  --local notroot,noopenssl,noaws,noansible,nodocker,nokubectl,apk \
   --var server_host=127.0.0.1 --var server_port=8080 "$@"

@@ -8,7 +8,8 @@ OpSkills itself. `{name}` in a text is a variable given to run.py with --var, or
 
 Needs: root (the steps run as root), systemd, apt, dnf, zypper, apk, openssl, curl, java, aws
 (the aws program, with moto at {moto}), puppet, ansible, files (a web server at {files}
-that serves hello.sh).
+that serves hello.sh), docker (Docker with Compose), kubectl (kubectl and helm, with a
+kubeconfig in /root/.kube for a cluster).
 """
 import functools, pathlib, shutil, subprocess, tempfile
 
@@ -63,6 +64,34 @@ UNIT = """cat > /etc/systemd/system/tpl-%s.service <<'EOF'
 ExecStart=%s
 EOF
 systemctl daemon-reload"""
+
+# Docker: a compose project in a folder, written without a file upload.
+COMPOSE = f"mkdir -p {T}/shop && cd {T}/shop && rm -f compose.yaml docker-compose.yml && printf '%s\\n' 'services:' '  web:' '    image: busybox:1.36' '    command: sleep 3600' '    stop_grace_period: 1s' '  init:' '    image: busybox:1.36' '    command: \"true\"' > compose.yaml"
+COMPOSE_BAD = f"mkdir -p {T}/shop && cd {T}/shop && printf '%s\\n' 'services:' '  web:' '    image: busybox:1.36' '    command: sleep 3600' '    stop_grace_period: 1s' '  worker:' '    image: busybox:1.36' '    command: sh -c \"echo the worker gives up; exit 3\"' > compose.yaml"
+
+# kubectl and helm: scripts of the test itself have no home folder either.
+KC = "export KUBECONFIG=/root/.kube/config; "
+
+
+def k8s_manifest(image="busybox:1.36", replicas=1):
+    lines = [
+        "apiVersion: v1", "kind: Namespace", "metadata:", "  name: tpl", "---",
+        "apiVersion: apps/v1", "kind: Deployment", "metadata:", "  name: web", "  namespace: tpl", "spec:", f"  replicas: {replicas}",
+        "  selector:", "    matchLabels:", "      app: web", "  template:", "    metadata:", "      labels:", "        app: web",
+        "    spec:", "      terminationGracePeriodSeconds: 1", "      containers:", "        - name: web", f"          image: {image}",
+        "          command: [sleep, '3600']",
+    ]
+    return f"mkdir -p {T}/k8s && printf '%s\\n' " + " ".join('"' + line + '"' for line in lines) + f" > {T}/k8s/web.yaml"
+
+
+# A small chart. Helm's own placeholders are written with their character codes, so that
+# no two braces stand together in a script OpSkills runs.
+CHART = (
+    f"rm -rf {T}/chart && mkdir -p {T}/chart/templates && cd {T}/chart"
+    " && printf '%s\\n' 'apiVersion: v2' 'name: shop' 'version: 0.1.0' > Chart.yaml"
+    " && printf '%s\\n' 'greeting: hello' > values.yaml"
+    " && printf 'apiVersion: v1\\nkind: ConfigMap\\nmetadata:\\n  name: shop-greeting\\ndata:\\n  greeting: \\173\\173 .Values.greeting \\175\\175\\n' > templates/cm.yaml"
+)
 
 CASES = [
     # Files
@@ -327,4 +356,114 @@ CASES = [
      "inputs": {"playbook": {"name": "site.yml", "content": b"- hosts: localhost\n  gather_facts: false\n  tasks:\n    - ansible.builtin.command: /bin/false\n"}}, "expect": "failed", "output": ["failed=1"]},
     {"template": "ansible-local-playbook", "what": "a host without Ansible says so", "needs": ["noansible"],
      "inputs": {"playbook": {"name": "site.yml", "content": PLAYBOOK}}, "expect": "failed", "output": ["has no ansible-playbook"]},
+
+    # Docker
+    {"template": "docker-containers", "what": "a host without Docker says so", "needs": ["nodocker"],
+     "inputs": {}, "expect": "failed", "output": ["has no docker program"]},
+    {"template": "docker-deploy-container", "needs": ["docker"], "what": "a first container",
+     "prepare": "docker rm -f web web-previous idle talker > /dev/null 2>&1; true",
+     "inputs": {"name": "web", "image": "busybox:1.36", "command": "sleep 3600", "wait": "2"},
+     "output": ["There is no container web yet.", "Started web from busybox:1.36.", "web is running."], "after": "docker ps | grep -q 'busybox:1.36'"},
+    {"template": "docker-deploy-container", "needs": ["docker"], "what": "a new image replaces it and the old one is kept",
+     "inputs": {"name": "web", "image": "busybox:1.37", "command": "sleep 3600", "wait": "2"},
+     "output": ["(image busybox:1.36) is stopped and kept as web-previous", "web is running.", "The old container is kept, stopped, as web-previous."],
+     "after": "docker ps | grep -q 'busybox:1.37' && docker ps --all --filter status=exited | grep -q web-previous"},
+    {"template": "docker-deploy-container", "needs": ["docker"], "what": "an image that can't be pulled changes nothing",
+     "inputs": {"name": "web", "image": "registry.invalid/nope:1"}, "expect": "failed",
+     "output": ["couldn't be pulled. Nothing was changed."], "after": "docker ps | grep -q 'busybox:1.37'"},
+    {"template": "docker-deploy-container", "needs": ["docker"], "what": "a container that doesn't stay up brings the old one back",
+     "inputs": {"name": "web", "image": "busybox:1.36", "command": "false", "restart": "no", "wait": "2"}, "expect": "failed",
+     "output": ["web is exited after 2 seconds, not running.", "The old container is running again."], "after": "docker ps | grep web | grep -q 'busybox:1.37'"},
+    {"template": "docker-deploy-container", "needs": ["docker"], "what": "ports, an option, and no old container kept",
+     "inputs": {"name": "web", "image": "busybox:1.36", "command": "sleep 3600", "ports": "18080:80", "options": "--env SHOP=open --label team=shop", "keep_previous": "false", "wait": "2"},
+     "output": ["web is running.", "The old container is removed."],
+     "after": "docker ps | grep web | grep -q '18080->80' && docker exec web sh -c 'test \"$SHOP\" = open' && ! docker ps --all | grep -q web-previous"},
+    {"template": "docker-containers", "needs": ["docker"], "what": "the running ones as a table",
+     "prepare": "docker rm -f idle > /dev/null 2>&1; docker create --name idle busybox:1.36 true > /dev/null",
+     "inputs": {}, "output": ["name,image,state,status,ports", "\"web\",\"busybox:1.36\",\"running\""], "not_output": ["idle"]},
+    {"template": "docker-containers", "needs": ["docker"], "what": "stopped ones too, by a part of the name",
+     "inputs": {"all": "true", "name": "idl"}, "output": ["\"idle\",\"busybox:1.36\",\"created\""], "not_output": ["\"web\""]},
+    {"template": "docker-check-containers", "needs": ["docker"], "what": "a container that runs",
+     "inputs": {"names": "web"}, "output": ["web,running,-,0,fine", "The container is running."]},
+    {"template": "docker-check-containers", "needs": ["docker"], "what": "one of two is down, one isn't there",
+     "inputs": {"names": "web idle nope"}, "expect": "failed", "output": ["idle,created,-,0,not running", "nope,missing,-,-,there is no such container", "Containers that need a look: 2 of 3."]},
+    {"template": "docker-check-containers", "needs": ["docker"], "what": "without names, only what Docker is told to keep running",
+     "inputs": {}, "output": ["The container is running."], "not_output": ["idle"]},
+    {"template": "docker-restart-container", "needs": ["docker"], "what": "restarts and checks",
+     "inputs": {"names": "web", "wait": "2"}, "output": ["Restarted web.", "web is running."]},
+    {"template": "docker-restart-container", "needs": ["docker"], "what": "a name that isn't there restarts nothing",
+     "inputs": {"names": "web nope"}, "expect": "failed", "output": ["There is no container nope on this host. Nothing was restarted."]},
+    {"template": "docker-container-logs", "needs": ["docker"], "what": "the last lines",
+     "prepare": "docker rm -f talker > /dev/null 2>&1; docker run --detach --name talker busybox:1.36 sh -c 'echo hello from the talker; echo and a second line; sleep 3600' > /dev/null; sleep 1",
+     "inputs": {"name": "talker", "lines": "1"}, "output": ["talker is running since", "and a second line"], "not_output": ["hello from the talker"]},
+    {"template": "docker-container-logs", "needs": ["docker"], "what": "no such container",
+     "inputs": {"name": "nope"}, "expect": "failed", "output": ["There is no container nope on this host."]},
+    {"template": "docker-exec", "needs": ["docker"], "what": "a command inside",
+     "inputs": {"name": "talker", "command": "echo \"inside as $(id -un)\"; ls /proc/1/cmdline"}, "output": ["inside as root", "/proc/1/cmdline"]},
+    {"template": "docker-exec", "needs": ["docker"], "what": "a command that fails fails the host",
+     "inputs": {"name": "talker", "command": "echo before; exit 4"}, "expect": "failed", "output": ["before"]},
+    {"template": "docker-exec", "needs": ["docker"], "what": "a container that isn't running",
+     "inputs": {"name": "idle", "command": "true"}, "expect": "failed", "output": ["The container idle is created, not running"]},
+    {"template": "docker-prune", "needs": ["docker"], "what": "a dry run removes nothing",
+     "inputs": {}, "output": ["Stopped containers that would be removed:", "idle (busybox:1.36", "Dry run: nothing was removed."], "after": "docker ps --all | grep -q idle"},
+    {"template": "docker-prune", "needs": ["docker"], "what": "for real, with every unused image",
+     "prepare": "docker pull --quiet busybox:1.35 > /dev/null",
+     "inputs": {"dry_run": "false", "all_images": "true"}, "output": ["What Docker takes now:"],
+     "after": "! docker ps --all | grep -q idle && ! docker images | grep -q '1.35' && docker ps | grep -q web"},
+    {"template": "docker-compose-up", "needs": ["docker"], "what": "brings a project up",
+     "prepare": COMPOSE,
+     "inputs": {"folder": f"{T}/shop", "wait": "3"}, "output": ["The project is up: 2 containers."], "after": f"cd {T}/shop && docker compose ps | grep -q web"},
+    {"template": "docker-compose-up", "needs": ["docker"], "what": "a service that crashes fails the host",
+     "prepare": COMPOSE_BAD,
+     "inputs": {"folder": f"{T}/shop", "wait": "3"}, "expect": "failed", "output": ["the worker gives up", "(exit code 3), not running.", "Containers of the project that aren't running: 1 of 2."]},
+    {"template": "docker-compose-up", "needs": ["docker"], "what": "a compose file with a mistake changes nothing",
+     "prepare": f"printf 'services: [\\n' > {T}/shop/compose.yaml",
+     "inputs": {"folder": f"{T}/shop"}, "expect": "failed", "output": ["has a mistake. Nothing was changed."], "after": f"cd {T}/shop && docker compose down > /dev/null 2>&1; true"},
+    {"template": "docker-compose-up", "needs": ["docker"], "what": "a folder without a compose file",
+     "prepare": f"mkdir -p {T}/empty",
+     "inputs": {"folder": f"{T}/empty"}, "expect": "failed", "output": ["has no compose file"]},
+
+    # Kubernetes with kubectl and helm
+    {"template": "kubectl-cluster-health", "what": "a host without kubectl says so", "needs": ["nokubectl"],
+     "inputs": {}, "expect": "failed", "output": ["has no kubectl"]},
+    {"template": "helm-upgrade", "what": "a host without helm says so", "needs": ["nokubectl"],
+     "inputs": {"release": "shop", "chart": "/tmp/chart"}, "expect": "failed", "output": ["has no helm"]},
+    {"template": "kubectl-apply", "needs": ["kubectl"], "what": "applies a folder and waits for the rollout",
+     "prepare": KC + "kubectl delete namespace tpl tpl-helm --ignore-not-found --wait=true > /dev/null 2>&1; " + k8s_manifest(),
+     "inputs": {"path": f"{T}/k8s"}, "output": ["deployment.apps/web created", "successfully rolled out", "Applied."]},
+    {"template": "kubectl-apply", "needs": ["kubectl"], "what": "a dry run changes nothing",
+     "prepare": k8s_manifest(replicas=3),
+     "inputs": {"path": f"{T}/k8s/web.yaml", "dry_run": "true"}, "output": ["deployment.apps/web configured (server dry run)", "nothing was changed."],
+     "after": KC + "[ \"$(kubectl --namespace tpl get deployment web --output jsonpath='{.spec.replicas}')\" = 1 ]"},
+    {"template": "kubectl-apply", "needs": ["kubectl"], "what": "a rollout that doesn't finish fails",
+     "prepare": k8s_manifest(image="registry.invalid/nope:1"),
+     "inputs": {"path": f"{T}/k8s/web.yaml", "wait": "15"}, "expect": "failed", "output": ["A rollout didn't finish in 15 seconds."]},
+    {"template": "kubectl-apply", "needs": ["kubectl"], "what": "a file that isn't there",
+     "inputs": {"path": f"{T}/k8s/nope.yaml"}, "expect": "failed", "output": ["There is no"]},
+    {"template": "kubectl-apply", "needs": ["kubectl"], "what": "a kubeconfig that isn't there",
+     "inputs": {"path": f"{T}/k8s", "kubeconfig": "/nope/config"}, "expect": "failed", "output": ["No kubeconfig file was found on this host at /nope/config."]},
+    {"template": "kubectl-restart", "needs": ["kubectl"], "what": "restarts and waits",
+     "prepare": k8s_manifest() + " && " + KC + f"kubectl apply --filename {T}/k8s/web.yaml > /dev/null && kubectl --namespace tpl rollout status deployment/web --timeout 120s > /dev/null",
+     "inputs": {"name": "web", "namespace": "tpl"}, "output": ["deployment.apps/web restarted", "deployment/web is restarted and ready."]},
+    {"template": "kubectl-restart", "needs": ["kubectl"], "what": "a workload that isn't there",
+     "inputs": {"name": "nope", "namespace": "tpl"}, "expect": "failed", "output": ["There is no deployment called nope in the namespace tpl"]},
+    {"template": "kubectl-cluster-health", "needs": ["kubectl"], "what": "a namespace where all is well",
+     "prepare": KC + "kubectl --namespace tpl wait --for=delete pod --field-selector=status.phase!=Running --timeout=60s > /dev/null 2>&1; sleep 3",
+     "inputs": {"namespace": "tpl"}, "output": ["Nodes: 1. Pods in the namespace tpl: 1.", "Every node is ready.", "Every pod is running."]},
+    {"template": "kubectl-cluster-health", "needs": ["kubectl"], "what": "a pod that can't start fails it",
+     "prepare": KC + "kubectl --namespace tpl run broken --image=registry.invalid/nope:1 --restart=Never > /dev/null && sleep 8",
+     "inputs": {}, "expect": "failed", "output": ["namespace,pod,ready,status,restarts", "tpl,broken,0/1,", "Pods that aren't running or aren't ready: 1.", "Every node is ready."],
+     "after": KC + "kubectl --namespace tpl delete pod broken --wait=true > /dev/null"},
+    {"template": "helm-upgrade", "needs": ["kubectl"], "what": "installs a chart",
+     "prepare": CHART,
+     "inputs": {"release": "shop", "chart": f"{T}/chart", "namespace": "tpl-helm"}, "output": ["STATUS: deployed", "Install complete"],
+     "after": KC + "[ \"$(kubectl --namespace tpl-helm get configmap shop-greeting --output jsonpath='{.data.greeting}')\" = hello ]"},
+    {"template": "helm-upgrade", "needs": ["kubectl"], "what": "upgrades it with a value",
+     "inputs": {"release": "shop", "chart": f"{T}/chart", "namespace": "tpl-helm", "set": "greeting=good-morning"}, "output": ["Upgrade complete"],
+     "after": KC + "[ \"$(kubectl --namespace tpl-helm get configmap shop-greeting --output jsonpath='{.data.greeting}')\" = good-morning ]"},
+    {"template": "helm-upgrade", "needs": ["kubectl"], "what": "a dry run changes nothing",
+     "inputs": {"release": "shop", "chart": f"{T}/chart", "namespace": "tpl-helm", "set": "greeting=never", "dry_run": "true"}, "output": ["greeting: never", "Dry run: nothing was changed."],
+     "after": KC + "[ \"$(kubectl --namespace tpl-helm get configmap shop-greeting --output jsonpath='{.data.greeting}')\" = good-morning ]"},
+    {"template": "helm-upgrade", "needs": ["kubectl"], "what": "a chart that isn't there",
+     "inputs": {"release": "shop", "chart": f"{T}/no-chart", "namespace": "tpl-helm"}, "expect": "failed", "output": ["wasn't upgraded"]},
 ]

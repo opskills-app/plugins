@@ -1,0 +1,172 @@
+opskills: runbook/v1
+slug: docker-deploy-container
+name: Run a container from a new image
+description: >-
+  Pulls an image and starts a container from it on each host, in place of the container
+  of that name. The old container is stopped and kept as <name>-previous. When the new
+  one doesn't start or doesn't stay up, it is removed and the old one is started again,
+  and the host fails. Roll it out one host at a time. Needs Docker on the host.
+tags:
+  - docker
+  - deploy
+inputs:
+  - name: name
+    label: Container
+    description: Its name, like web
+    required: true
+    pattern: '[A-Za-z0-9][A-Za-z0-9_.-]*'
+  - name: image
+    label: Image
+    description: Like registry.acme.example/shop:1.4.2
+    required: true
+    pattern: '\S+'
+  - name: ports
+    label: Ports
+    description: Like 8080:80, several separated by spaces; leave empty for none
+    pattern: '[0-9a-zA-Z.:/ -]+'
+  - name: options
+    label: Other options for docker run
+    description: Like --env-file /etc/shop.env -v /srv/shop:/data, words separated by spaces
+  - name: command
+    label: Command
+    description: In place of the image's own, words separated by spaces; leave empty for the image's
+  - name: restart
+    label: When it stops
+    type: choice
+    choices:
+      - unless-stopped
+      - always
+      - on-failure
+      - "no"
+    default: unless-stopped
+  - name: pull
+    label: Pull the image first
+    type: boolean
+    default: "true"
+  - name: wait
+    label: Seconds it must stay up
+    type: number
+    default: "5"
+  - name: keep_previous
+    label: Keep the old container
+    description: Stopped, as <name>-previous, to go back to by hand
+    type: boolean
+    default: "true"
+steps:
+  - name: Get the image
+    run: |
+      image={{ inputs.image }}
+      pull={{ inputs.pull }}
+      if ! command -v docker > /dev/null 2>&1; then
+        echo "This host has no docker program, which this runbook works with."
+        exit 2
+      fi
+      if ! docker info > /dev/null 2>&1; then
+        echo "Docker doesn't answer on this host. Is it running, and may this user use it?"
+        exit 2
+      fi
+      if [ "$pull" = true ]; then
+        if ! docker pull --quiet "$image"; then
+          echo "The image $image couldn't be pulled. Nothing was changed."
+          exit 1
+        fi
+      elif ! docker image inspect "$image" > /dev/null 2>&1; then
+        echo "The image $image isn't on this host, and pulling is turned off. Nothing was changed."
+        exit 1
+      fi
+      echo "The image $image is on this host."
+  - name: Replace the container
+    run: |
+      name={{ inputs.name }}
+      image={{ inputs.image }}
+      ports={{ inputs.ports }}
+      options={{ inputs.options }}
+      command={{ inputs.command }}
+      restart={{ inputs.restart }}
+      wait={{ inputs.wait }}
+      keep={{ inputs.keep_previous }}
+      case "$wait" in
+        ''|*[!0-9]*) wait=5 ;;
+      esac
+      previous="$name-previous"
+      # Docker's own placeholders start with two braces, which OpSkills reads as its own.
+      o='{''{'
+      c='}''}'
+      facts="${o}.State.Status${c} ${o}if .State.Health${c}${o}.State.Health.Status${c}${o}else${c}-${o}end${c}"
+      had_one=false
+      back() {
+        docker rm --force "$name" > /dev/null 2>&1
+        if [ "$had_one" = true ]; then
+          if docker rename "$previous" "$name" && docker start "$name" > /dev/null; then
+            echo "The old container is running again."
+          else
+            echo "The old container couldn't be started again: it is kept as $previous."
+          fi
+        fi
+      }
+      if docker container inspect "$name" > /dev/null 2>&1; then
+        had_one=true
+        old=$(docker container inspect --format "${o}.Config.Image${c}" "$name")
+        docker rm --force "$previous" > /dev/null 2>&1
+        docker stop "$name" > /dev/null
+        docker rename "$name" "$previous"
+        echo "The container $name (image $old) is stopped and kept as $previous."
+      else
+        echo "There is no container $name yet."
+      fi
+      set -- run --detach --name "$name" --restart "$restart"
+      for p in $ports; do
+        set -- "$@" --publish "$p"
+      done
+      # The options and the command are words separated by spaces.
+      for w in $options; do
+        set -- "$@" "$w"
+      done
+      set -- "$@" "$image"
+      for w in $command; do
+        set -- "$@" "$w"
+      done
+      if ! docker "$@" > /dev/null; then
+        echo "The new container couldn't be started."
+        back
+        exit 1
+      fi
+      echo "Started $name from $image."
+      sleep "$wait"
+      tries=0
+      while :; do
+        # shellcheck disable=SC2046
+        set -- $(docker container inspect --format "$facts" "$name" 2> /dev/null)
+        state=${1:-missing}
+        health=${2:--}
+        # A health check that hasn't answered yet gets a minute.
+        if [ "$state" = running ] && [ "$health" = starting ] && [ "$tries" -lt 12 ]; then
+          tries=$((tries + 1))
+          sleep 5
+          continue
+        fi
+        break
+      done
+      if [ "$state" != running ] || [ "$health" = unhealthy ] || [ "$health" = starting ]; then
+        if [ "$state" = running ]; then echo "$name is running but $health."; else echo "$name is $state after $wait seconds, not running."; fi
+        echo "Its last log lines:"
+        docker logs --tail 30 "$name" 2>&1 | sed 's/^/  /'
+        back
+        exit 1
+      fi
+      if [ "$health" = healthy ]; then echo "$name is running and healthy."; else echo "$name is running."; fi
+      if [ "$had_one" = true ]; then
+        if [ "$keep" = true ]; then
+          echo "The old container is kept, stopped, as $previous."
+        else
+          docker rm --force "$previous" > /dev/null 2>&1
+          echo "The old container is removed."
+        fi
+      fi
+    output:
+      highlight:
+        - pattern: "is running( and healthy)?\\.$"
+          color: green
+        - pattern: "couldn't be started|not running\\.|but (unhealthy|starting)\\."
+          color: red
+timeout_seconds: 900

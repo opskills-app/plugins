@@ -1,0 +1,86 @@
+opskills: runbook/v1
+slug: docker-prune
+name: Clean up what Docker no longer uses
+description: >-
+  Frees disk space on each host: removes stopped containers, images that no container
+  uses, and the build cache. It starts as a dry run that shows how much space Docker
+  takes and what would go. Volumes are left alone unless you say so: removing one
+  deletes its data. Needs Docker on the host.
+tags:
+  - docker
+  - cleanup
+inputs:
+  - name: all_images
+    label: Every image no container uses
+    description: "Off: only images without a name (left over from builds and pulls)"
+    type: boolean
+    default: "false"
+  - name: volumes
+    label: Volumes that no container uses, too
+    description: Their data is deleted
+    type: boolean
+    default: "false"
+  - name: dry_run
+    label: Dry run
+    description: Only show what would be removed
+    type: boolean
+    default: "true"
+steps:
+  - name: Clean up
+    run: |
+      all_images={{ inputs.all_images }}
+      volumes={{ inputs.volumes }}
+      dry_run={{ inputs.dry_run }}
+      if ! command -v docker > /dev/null 2>&1; then
+        echo "This host has no docker program, which this runbook works with."
+        exit 2
+      fi
+      if ! docker info > /dev/null 2>&1; then
+        echo "Docker doesn't answer on this host. Is it running, and may this user use it?"
+        exit 2
+      fi
+      # Docker's own placeholders start with two braces, which OpSkills reads as its own.
+      o='{''{'
+      c='}''}'
+      echo "What Docker takes on this host:"
+      docker system df
+      echo
+      if [ "$dry_run" = true ]; then
+        echo "Stopped containers that would be removed:"
+        stopped=$(docker ps --all --filter status=exited --filter status=dead --filter status=created --format "${o}.Names${c} (${o}.Image${c}, ${o}.Status${c})" | sed 's/^/  /')
+        echo "${stopped:-  none}"
+        echo "Images that would be removed:"
+        if [ "$all_images" = true ]; then
+          # Every image that no container, running or stopped, was made from. The stopped
+          # containers go first, so their images go too.
+          used=$(docker ps --quiet --no-trunc | while read -r id; do docker container inspect --format "${o}.Image${c}" "$id"; done | sort -u)
+          images=$(docker images --no-trunc --format "${o}.ID${c} ${o}.Repository${c}:${o}.Tag${c} ${o}.Size${c}" | while read -r id image size; do
+            echo "$used" | grep -q -x -F "$id" || echo "  $image ($size)"
+          done)
+        else
+          images=$(docker images --filter dangling=true --format "${o}.ID${c} (${o}.Size${c})" | sed 's/^/  /')
+        fi
+        echo "${images:-  none}"
+        if [ "$volumes" = true ]; then
+          echo "Volumes that no container uses:"
+          unused=$(docker volume ls --filter dangling=true --format "${o}.Name${c}" | sed 's/^/  /')
+          echo "${unused:-  none}"
+        fi
+        echo "The build cache would be emptied."
+        echo "Dry run: nothing was removed."
+        exit 0
+      fi
+      docker container prune --force
+      if [ "$all_images" = true ]; then
+        docker image prune --force --all
+      else
+        docker image prune --force
+      fi
+      docker builder prune --force 2> /dev/null || true
+      if [ "$volumes" = true ]; then
+        docker volume prune --force
+      fi
+      echo
+      echo "What Docker takes now:"
+      docker system df
+timeout_seconds: 1800

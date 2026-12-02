@@ -1,0 +1,92 @@
+opskills: runbook/v1
+slug: kubectl-apply
+name: Apply manifests with kubectl
+description: >-
+  From a host that has kubectl: applies a manifest file, a folder of them, or a URL
+  (kubectl apply), then waits until the deployments, stateful sets and daemon sets in
+  it are rolled out, and fails when they don't get there. With the dry run on, the
+  cluster checks the manifests and says what would change, and nothing is changed.
+  Needs kubectl on the host and a kubeconfig file; it looks in the user's own .kube
+  folder, then where kubeadm and k3s put theirs. The Kubernetes plugin applies
+  manifests without kubectl, with the runbook's values in them.
+tags:
+  - kubernetes
+  - deploy
+inputs:
+  - name: path
+    label: Manifests
+    description: A file or folder on the host, like /srv/shop/k8s, or a URL
+    required: true
+  - name: namespace
+    label: Namespace
+    description: For what names none; leave empty for the kubeconfig's
+    pattern: '[a-z0-9-]+'
+  - name: dry_run
+    label: Dry run
+    description: Only show what would change
+    type: boolean
+    default: "false"
+  - name: wait
+    label: Wait for the rollout at most (seconds)
+    type: number
+    default: "300"
+  - name: kubeconfig
+    label: Kubeconfig file
+    description: Leave empty to find it on the host
+steps:
+  - name: Apply
+    run: |
+      path={{ inputs.path }}
+      namespace={{ inputs.namespace }}
+      dry_run={{ inputs.dry_run }}
+      wait={{ inputs.wait }}
+      kubeconfig={{ inputs.kubeconfig }}
+      case "$wait" in
+        ''|*[!0-9]*) wait=300 ;;
+      esac
+      if ! command -v kubectl > /dev/null 2>&1; then
+        echo "This host has no kubectl, which this runbook works with."
+        exit 2
+      fi
+      # Steps have a home folder of their own; the kubeconfig is in the user's real one.
+      if [ -z "$kubeconfig" ]; then
+        home=$(awk -F: -v uid="$(id -u)" '$3 == uid { print $6 }' /etc/passwd 2> /dev/null)
+        for f in "$home/.kube/config" /etc/kubernetes/admin.conf /etc/rancher/k3s/k3s.yaml; do
+          [ -r "$f" ] && kubeconfig=$f && break
+        done
+      fi
+      if [ -z "$kubeconfig" ] || [ ! -r "$kubeconfig" ]; then
+        echo "No kubeconfig file was found on this host${kubeconfig:+ at $kubeconfig}. Give its path."
+        exit 2
+      fi
+      export KUBECONFIG="$kubeconfig"
+      case "$path" in
+        http://*|https://*) ;;
+        *)
+          if [ ! -e "$path" ]; then
+            echo "There is no $path on this host."
+            exit 2
+          fi
+          ;;
+      esac
+      set -- --filename "$path"
+      [ -n "$namespace" ] && set -- "$@" --namespace "$namespace"
+      if [ "$dry_run" = true ]; then
+        kubectl apply "$@" --dry-run=server || exit 1
+        echo "Dry run: the cluster checked the manifests and nothing was changed."
+        exit 0
+      fi
+      kubectl apply "$@" || exit 1
+      # What the manifests hold, to wait for the workloads among it.
+      workloads=$(kubectl get "$@" --no-headers --output custom-columns=KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name 2> /dev/null | awk '$1 == "Deployment" || $1 == "StatefulSet" || $1 == "DaemonSet" { print $1 "/" $3 " " $2 }')
+      failed=0
+      echo "$workloads" | while read -r workload ns; do
+        [ -n "$workload" ] || continue
+        kubectl rollout status "$workload" --namespace "$ns" --timeout "${wait}s" || exit 1
+      done || failed=1
+      if [ "$failed" = 1 ]; then
+        echo "A rollout didn't finish in $wait seconds. Look at its pods: kubectl get pods, kubectl describe pod."
+        exit 1
+      fi
+      echo "Applied."
+timeout_seconds: 1800

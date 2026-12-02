@@ -1,0 +1,50 @@
+opskills: runbook/v1
+slug: docker-container-logs
+name: Show a container's logs
+description: >-
+  Prints the last log lines of a container on each host, with its state first. Changes
+  nothing. Needs Docker on the host.
+tags:
+  - docker
+inputs:
+  - name: name
+    label: Container
+    required: true
+    pattern: '[A-Za-z0-9_.-]+'
+  - name: lines
+    label: Last lines
+    type: number
+    default: "100"
+  - name: since
+    label: Only the last
+    description: Like 10m or 2h; leave empty for the last lines whatever their age
+    pattern: '[0-9]+[smh]'
+steps:
+  - name: Logs
+    run: |
+      name={{ inputs.name }}
+      lines={{ inputs.lines }}
+      since={{ inputs.since }}
+      if ! command -v docker > /dev/null 2>&1; then
+        echo "This host has no docker program, which this runbook works with."
+        exit 2
+      fi
+      if ! docker info > /dev/null 2>&1; then
+        echo "Docker doesn't answer on this host. Is it running, and may this user use it?"
+        exit 2
+      fi
+      # Docker's own placeholders start with two braces, which OpSkills reads as its own.
+      o='{''{'
+      c='}''}'
+      if ! state=$(docker container inspect --format "${o}.State.Status${c} since ${o}.State.StartedAt${c}, image ${o}.Config.Image${c}" "$name" 2> /dev/null); then
+        echo "There is no container $name on this host."
+        exit 2
+      fi
+      case "$lines" in
+        ''|*[!0-9]*) lines=100 ;;
+      esac
+      echo "$name is $state."
+      set -- logs --tail "$lines"
+      [ -n "$since" ] && set -- "$@" --since "$since"
+      docker "$@" "$name" 2>&1
+timeout_seconds: 120

@@ -1,0 +1,78 @@
+opskills: runbook/v1
+slug: kubectl-restart
+name: Restart a workload with kubectl
+description: >-
+  From a host that has kubectl: restarts a deployment, stateful set or daemon set
+  (kubectl rollout restart), which replaces its pods the way its update strategy says,
+  and waits until the new ones are ready. Fails when they don't get there in time.
+  Needs kubectl on the host and a kubeconfig file; it looks in the user's own .kube
+  folder, then where kubeadm and k3s put theirs.
+tags:
+  - kubernetes
+  - services
+inputs:
+  - name: kind
+    label: Kind
+    type: choice
+    choices:
+      - deployment
+      - statefulset
+      - daemonset
+    default: deployment
+  - name: name
+    label: Name
+    required: true
+    pattern: '[a-z0-9.-]+'
+  - name: namespace
+    label: Namespace
+    description: Leave empty for the kubeconfig's
+    pattern: '[a-z0-9-]+'
+  - name: wait
+    label: Wait at most (seconds)
+    type: number
+    default: "300"
+  - name: kubeconfig
+    label: Kubeconfig file
+    description: Leave empty to find it on the host
+steps:
+  - name: Restart
+    run: |
+      kind={{ inputs.kind }}
+      name={{ inputs.name }}
+      namespace={{ inputs.namespace }}
+      wait={{ inputs.wait }}
+      kubeconfig={{ inputs.kubeconfig }}
+      case "$wait" in
+        ''|*[!0-9]*) wait=300 ;;
+      esac
+      if ! command -v kubectl > /dev/null 2>&1; then
+        echo "This host has no kubectl, which this runbook works with."
+        exit 2
+      fi
+      # Steps have a home folder of their own; the kubeconfig is in the user's real one.
+      if [ -z "$kubeconfig" ]; then
+        home=$(awk -F: -v uid="$(id -u)" '$3 == uid { print $6 }' /etc/passwd 2> /dev/null)
+        for f in "$home/.kube/config" /etc/kubernetes/admin.conf /etc/rancher/k3s/k3s.yaml; do
+          [ -r "$f" ] && kubeconfig=$f && break
+        done
+      fi
+      if [ -z "$kubeconfig" ] || [ ! -r "$kubeconfig" ]; then
+        echo "No kubeconfig file was found on this host${kubeconfig:+ at $kubeconfig}. Give its path."
+        exit 2
+      fi
+      export KUBECONFIG="$kubeconfig"
+      set --
+      [ -n "$namespace" ] && set -- --namespace "$namespace"
+      if ! kubectl get "$kind/$name" "$@" > /dev/null 2>&1; then
+        echo "There is no $kind called $name${namespace:+ in the namespace $namespace}, or kubectl can't reach the cluster:"
+        kubectl get "$kind/$name" "$@" 2>&1 | tail -3
+        exit 2
+      fi
+      kubectl rollout restart "$kind/$name" "$@" || exit 1
+      if ! kubectl rollout status "$kind/$name" "$@" --timeout "${wait}s"; then
+        echo "The rollout didn't finish in $wait seconds. Its pods:"
+        kubectl get pods "$@" 2>&1 | tail -15
+        exit 1
+      fi
+      echo "$kind/$name is restarted and ready."
+timeout_seconds: 1800

@@ -16,6 +16,8 @@ nothing more, in the folder of its group.
 | [Amazon S3](aws-s3/) | List what is in a bucket; copy or move files; sync a folder; delete objects; create or remove a bucket |
 | [Puppet](puppet/) | Apply a manifest |
 | [Ansible](ansible/) | Run a playbook on the host itself |
+| [Docker](docker/) | List a host's containers; check that containers are running; restart a container; show a container's logs; run a command in a container; run a container from a new image; update a Compose project; clean up what Docker no longer uses |
+| [Kubernetes with kubectl](kubectl/) | Check a cluster's nodes and pods; apply manifests; restart a workload; install or upgrade a Helm release |
 
 They are released together, as `opskills-templates-<version>.tar.gz`, and named in the
 signed catalog, so OpSkills checks them like plugins. A server without internet access
@@ -37,6 +39,9 @@ takes the same files with **Runbooks > Import**.
   changed: "This host has no openssl, which this runbook reads certificates with."
 - **What deletes starts as a dry run**: an input `dry_run` that is on unless turned off.
 - **What replaces a file keeps the old one** beside it.
+- **No two opening braces in a row** except OpSkills' own `{{ inputs.x }}`: a program's
+  own placeholders (Docker's `--format`) are put together from single braces (see the
+  Docker templates).
 - **Values go into variables first**: `file={{ inputs.path }}`, then `"$file"`. OpSkills
   puts each value in as one quoted word, so this is safe for any value.
 - **Steps have a home folder of their own** (the run's work folder) and a bare
@@ -51,9 +56,11 @@ takes the same files with **Runbooks > Import**.
 templates/tests/server.sh   # the OpSkills version in templates.toml, in a container:
                             # every template through its reader, and the ones that
                             # need nothing special run on the server itself (CI does this)
-templates/tests/rig.sh      # the same server with five kinds of host: Alpine with
+templates/tests/rig.sh      # the same server with seven kinds of host: Alpine with
                             # openssl, Java, the aws program and Ansible; Debian with
-                            # systemd and Puppet; Rocky Linux; openSUSE; and moto for S3
+                            # systemd and Puppet; Rocky Linux; openSUSE; a host with
+                            # Docker and Compose; a host with kubectl and helm beside a
+                            # small cluster; and moto for S3
 ```
 
 `tests/cases.py` has the cases: for each template, what the host is set up with, the
