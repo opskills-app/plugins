@@ -1,0 +1,68 @@
+opskills: runbook/v1
+slug: rotate-file
+name: Rotate a file
+description: >-
+  Keeps a copy of a file under its name plus the time, empties the file in place, and
+  removes the oldest copies beyond the number you keep. The file is emptied, not
+  replaced, so a program that has it open goes on writing to it. For a log that grows
+  without a rotation of its own.
+tags:
+  - files
+  - logs
+inputs:
+  - name: path
+    label: File
+    description: The file to rotate, like /var/log/app/app.log
+    required: true
+  - name: keep
+    label: Copies to keep
+    type: number
+    default: "5"
+  - name: compress
+    label: Compress the copy
+    type: boolean
+    default: "true"
+steps:
+  - name: Rotate
+    run: |
+      file={{ inputs.path }}
+      keep={{ inputs.keep }}
+      compress={{ inputs.compress }}
+      if [ ! -f "$file" ]; then
+        echo "There is no file $file on this host."
+        exit 2
+      fi
+      case "$keep" in
+        ''|*[!0-9]*) echo "Copies to keep must be a whole number."; exit 2 ;;
+      esac
+      [ "$keep" -ge 1 ] || keep=1
+      if [ ! -s "$file" ]; then
+        echo "$file is empty: nothing to rotate."
+        exit 0
+      fi
+      copy="$file.$(date +%Y%m%d-%H%M%S)"
+      # Copy, then empty the file in place: whatever has it open keeps writing to it.
+      if ! cp -p -- "$file" "$copy"; then
+        echo "Couldn't copy $file to $copy."
+        exit 1
+      fi
+      if ! : > "$file"; then
+        echo "Couldn't empty $file; the copy $copy stays."
+        exit 1
+      fi
+      if [ "$compress" = true ]; then
+        if command -v gzip > /dev/null 2>&1; then
+          gzip -- "$copy" && copy="$copy.gz"
+        else
+          echo "This host has no gzip, so the copy isn't compressed."
+        fi
+      fi
+      echo "Rotated $file to $copy ($(wc -c < "$copy" | tr -d ' ') bytes)."
+      # Copies are named <file>.<year><month><day>-<time>; the newest stay.
+      ls -1 -- "$file".20[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]* 2>/dev/null | sort -r | tail -n +"$((keep + 1))" |
+        while IFS= read -r old; do
+          rm -f -- "$old" && echo "Removed $old."
+        done
+      echo "Copies now:"
+      ls -l -- "$file".20[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*
+timeout_seconds: 300

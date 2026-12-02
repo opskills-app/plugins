@@ -2,7 +2,8 @@ name: Release
 
 # On a plugin tag (<plugin>-v<version>): build it for Linux amd64 and arm64, attest and
 # publish the release with a catalog entry, then rebuild and sign catalog.json from
-# every release and publish it on the fixed "catalog" release.
+# every release and publish it on the fixed "catalog" release. The runbook templates
+# (templates-v<version>) go the same way, as one archive for every platform.
 
 on:
   push:
@@ -35,6 +36,7 @@ jobs:
           plugin="${tag%-v*}"
           version="${tag##*-v}"
           manifest="$plugin/opskills-plugin.toml"
+          [ "$plugin" = templates ] && manifest=templates/templates.toml
           [ -f "$manifest" ] || { echo "::error::No plugin folder $plugin for tag $tag."; exit 1; }
           [ "$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -1)" = "$version" ] || { echo "::error::$manifest isn't at $version."; exit 1; }
           [ -s "$plugin/releases/v$version.md" ] || { echo "::error::$plugin/releases/v$version.md is missing."; exit 1; }
@@ -42,19 +44,56 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install Rust, zig and cargo-zigbuild
+        if: steps.which.outputs.plugin != 'templates'
         run: scripts/toolchain.sh
 
       - name: Build
+        if: steps.which.outputs.plugin != 'templates'
         run: scripts/build.sh "${{ steps.which.outputs.plugin }}"
 
-      - name: Checksums and catalog entry
+      - name: Build the templates
+        if: steps.which.outputs.plugin == 'templates'
+        run: |
+          python3 scripts/templates.py check
+          python3 scripts/templates.py build dist
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum ./*.tar.gz | sed 's# \./# #' > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Catalog entry of the templates
+        if: steps.which.outputs.plugin == 'templates'
+        env:
+          VERSION: ${{ steps.which.outputs.version }}
+        run: |
+          cd dist
+          python3 - <<'PY'
+          import datetime, glob, json, os, tomllib
+          version = os.environ["VERSION"]
+          repo, tag = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF_NAME"]
+          m = tomllib.load(open("../templates/templates.toml", "rb"))
+          sums = dict(reversed(line.split()) for line in open("SHA256SUMS"))
+          f = f"opskills-templates-{version}.tar.gz"
+          entry = {
+              "version": version, "min_opskills": m["min_opskills"],
+              "released_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "notes": f"https://github.com/{repo}/releases/tag/{tag}",
+              "url": f"https://github.com/{repo}/releases/download/{tag}/{f}", "sha256": sums[f],
+              "count": len(glob.glob("../templates/*/*.yaml")),
+          }
+          json.dump(entry, open("templates-entry.json", "w"), indent=1)
+          print(json.dumps(entry, indent=1))
+          PY
+
+      - name: Catalog entry
+        if: steps.which.outputs.plugin != 'templates'
         env:
           PLUGIN: ${{ steps.which.outputs.plugin }}
           VERSION: ${{ steps.which.outputs.version }}
         run: |
           cd dist
-          sha256sum ./*.tar.gz | sed 's# \./# #' > SHA256SUMS
-          cat SHA256SUMS
           python3 - <<'PY'
           import datetime, json, os, tomllib
           plugin, version = os.environ["PLUGIN"], os.environ["VERSION"]
@@ -117,13 +156,20 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           (cd dist && sha256sum --check SHA256SUMS)
+          if [ "$PLUGIN" = templates ]; then
+            title="Runbook templates $VERSION"
+            how="OpSkills offers these under **Runbooks > Templates**; a server without internet access takes the files with **Import**."
+          else
+            title="$PLUGIN $VERSION"
+            how="Install it from **Settings > Plugins** in OpSkills."
+          fi
           {
             cat "$PLUGIN/releases/v$VERSION.md"
             echo
-            echo "Install it from **Settings > Plugins** in OpSkills. Each file has a signed build provenance attestation: \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
+            echo "$how Each archive has a signed build provenance attestation: \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/catalog-entry.json \
-            --title "$PLUGIN $VERSION" --notes-file notes.md --latest=false
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS dist/*-entry.json \
+            --title "$title" --notes-file notes.md --latest=false
 
   catalog:
     needs: publish

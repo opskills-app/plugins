@@ -1,0 +1,57 @@
+opskills: runbook/v1
+slug: disk-space
+name: Check disk space
+description: >-
+  Shows how full each filesystem of a host is, as a table, and fails the host when
+  one is at or above a limit. Memory-only and pseudo filesystems are left out. Run it
+  on a schedule with a notification on failure to hear about a disk before it fills.
+tags:
+  - checks
+  - disks
+inputs:
+  - name: limit
+    label: Fail at (percent used)
+    type: number
+    default: "90"
+  - name: mount
+    label: Only this mount point
+    description: Like /var; leave empty for every filesystem
+steps:
+  - name: Disk space
+    run: |
+      limit={{ inputs.limit }}
+      mount={{ inputs.mount }}
+      case "$limit" in
+        ''|*[!0-9]*) echo "The limit must be a whole number of percent."; exit 2 ;;
+      esac
+      if [ -n "$mount" ] && [ ! -d "$mount" ]; then
+        echo "There is no mount point $mount on this host."
+        exit 2
+      fi
+      table=$(mktemp)
+      # POSIX output: filesystem, 1024-blocks, used, available, capacity, mounted on.
+      if [ -n "$mount" ]; then df -P -k -- "$mount"; else df -P -k; fi | awk -v limit="$limit" -v one="$mount" '
+        NR == 1 { next }
+        # Memory-only and pseudo filesystems, unless one mount point was asked for.
+        one == "" && $1 ~ /^(tmpfs|devtmpfs|udev|none|shm|proc|sysfs|run|cgroup.*|efivarfs)$/ { next }
+        $2 == 0 { next }
+        {
+          use = $5; sub(/%/, "", use)
+          where = $6; for (i = 7; i <= NF; i++) where = where " " $i
+          if (seen[$1 " " where]++) next
+          # A single file mounted from elsewhere, as containers have them, is no filesystem to watch.
+          if (system("test -d \"" where "\"") != 0) next
+          printf "%s,%.1f GB,%.1f GB,%.1f GB,%s%%,%s,%s\n", $1, $2 / 1048576, $3 / 1048576, $4 / 1048576, use, where, (use + 0 >= limit + 0 ? "over the limit" : "fine")
+        }' > "$table"
+      echo "::view csv"
+      echo "filesystem,size,used,free,used %,mounted on,verdict"
+      cat "$table"
+      echo "::endview"
+      over=$(grep -c 'over the limit$' "$table")
+      rm -f "$table"
+      if [ "$over" -gt 0 ]; then
+        echo "$over filesystem(s) at or above $limit% used."
+        exit 1
+      fi
+      echo "Every filesystem is below $limit% used."
+timeout_seconds: 60

@@ -1,0 +1,48 @@
+opskills: runbook/v1
+slug: show-certificate
+name: Show what a certificate holds
+description: >-
+  Reads a certificate file on a host and shows what is in it: who it is for, its other
+  names, who issued it, from when to when it is valid, its serial number, its key and
+  its SHA-256 fingerprint. Changes nothing. Needs openssl on the host.
+tags:
+  - certificates
+inputs:
+  - name: path
+    label: Certificate file
+    description: In PEM form, like /etc/ssl/site/shop.pem
+    required: true
+steps:
+  - name: Read the certificate
+    run: |
+      file={{ inputs.path }}
+      if ! command -v openssl > /dev/null 2>&1; then
+        echo "This host has no openssl, which this runbook reads certificates with."
+        exit 2
+      fi
+      if [ ! -f "$file" ]; then
+        echo "There is no file $file on this host."
+        exit 2
+      fi
+      if ! openssl x509 -noout -in "$file" 2> /dev/null; then
+        echo "$file holds no certificate in PEM form."
+        exit 1
+      fi
+      field() { openssl x509 -noout "$1" -in "$file" | sed 's/^[^=]*= *//'; }
+      echo "file=$file"
+      echo "subject=$(field -subject)"
+      names=$(openssl x509 -noout -text -in "$file" | awk '/Subject Alternative Name/ { getline; gsub(/^ +/, ""); print; exit }')
+      [ -n "$names" ] && echo "other names=$names"
+      echo "issuer=$(field -issuer)"
+      echo "valid from=$(field -startdate)"
+      echo "valid until=$(field -enddate)"
+      echo "serial=$(field -serial)"
+      echo "key=$(openssl x509 -noout -text -in "$file" | awk '/Public Key Algorithm/ { sub(/.*: /, ""); a = $0 } /Public-Key:/ { gsub(/[^0-9]/, ""); print a ", " $0 " bits"; exit }')"
+      echo "SHA-256 fingerprint=$(openssl x509 -noout -fingerprint -sha256 -in "$file" | sed 's/^[^=]*=//')"
+      if openssl x509 -noout -checkend 0 -in "$file" > /dev/null; then echo "state=valid today"; else echo "state=EXPIRED"; fi
+    output:
+      view: keyvalue
+      highlight:
+        - pattern: EXPIRED
+          color: red
+timeout_seconds: 60

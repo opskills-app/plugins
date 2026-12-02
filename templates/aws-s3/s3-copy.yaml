@@ -1,0 +1,91 @@
+opskills: runbook/v1
+slug: s3-copy
+name: Copy files to or from S3
+description: >-
+  Copies a file or a folder between a host and an S3 bucket, or between two buckets, and
+  can remove the source afterwards (a move). Names can be narrowed with a pattern. A dry
+  run shows what would be copied. Needs the aws program (the AWS CLI) on the host, which
+  uses the host's own credentials: an instance role, or the keys in the .aws folder of
+  the user the steps run as. To use keys from the vault, add AWS_ACCESS_KEY_ID and
+  AWS_SECRET_ACCESS_KEY there and tick them under Secrets.
+tags:
+  - aws
+  - s3
+inputs:
+  - name: source
+    label: From
+    description: A path on the host or an S3 location, like /var/backups/db.sql.gz or s3://acme-backups/db/
+    required: true
+  - name: destination
+    label: To
+    description: A path on the host or an S3 location, like s3://acme-backups/db/
+    required: true
+  - name: folder
+    label: The source is a folder or a prefix
+    description: Copies everything under it
+    type: boolean
+    default: "false"
+  - name: only
+    label: Only names like
+    description: A pattern like *.log; leave empty for everything
+  - name: except
+    label: Except names like
+    description: A pattern like *.tmp
+  - name: move
+    label: Remove the source afterwards (move)
+    type: boolean
+    default: "false"
+  - name: dry_run
+    label: Dry run
+    description: Only show what would be copied
+    type: boolean
+    default: "false"
+  - name: region
+    label: Region
+    description: Like eu-west-1; leave empty for the host's default
+    pattern: '[a-z0-9-]+'
+  - name: endpoint
+    label: Endpoint URL
+    description: For S3-compatible storage, like https://minio.acme.example; leave empty for AWS
+    pattern: 'https?://\S+'
+steps:
+  - name: Copy
+    run: |
+      source={{ inputs.source }}
+      destination={{ inputs.destination }}
+      folder={{ inputs.folder }}
+      only={{ inputs.only }}
+      except={{ inputs.except }}
+      move={{ inputs.move }}
+      dry_run={{ inputs.dry_run }}
+      case "$source$destination" in
+        *s3://*) ;;
+        *) echo "One of the two must be an S3 location (s3://bucket/...)."; exit 2 ;;
+      esac
+      region={{ inputs.region }}
+      endpoint={{ inputs.endpoint }}
+      if ! command -v aws > /dev/null 2>&1; then
+        echo "This host has no aws program (the AWS CLI), which this runbook works with."
+        exit 2
+      fi
+      # Steps have a home folder of their own; the aws settings are in the user's real one.
+      home=$(awk -F: -v uid="$(id -u)" '$3 == uid { print $6 }' /etc/passwd 2> /dev/null)
+      if [ -z "$AWS_ACCESS_KEY_ID" ] && [ -n "$home" ]; then
+        [ -f "$home/.aws/credentials" ] && export AWS_SHARED_CREDENTIALS_FILE="$home/.aws/credentials"
+        [ -f "$home/.aws/config" ] && export AWS_CONFIG_FILE="$home/.aws/config"
+      fi
+      set --
+      [ -n "$region" ] && set -- "$@" --region "$region"
+      [ -n "$endpoint" ] && set -- "$@" --endpoint-url "$endpoint"
+      if [ "$move" = true ]; then set -- "$@" s3 mv; else set -- "$@" s3 cp; fi
+      set -- "$@" "$source" "$destination" --no-progress
+      [ "$folder" = true ] && set -- "$@" --recursive
+      # Only: leave everything out, then take what matches. Except: leave that out.
+      [ -n "$only" ] && set -- "$@" --exclude '*' --include "$only"
+      [ -n "$except" ] && set -- "$@" --exclude "$except"
+      [ "$dry_run" = true ] && set -- "$@" --dryrun
+      # From the top folder, so the paths aws prints read like the ones you gave.
+      cd /
+      aws "$@" || exit 1
+      if [ "$dry_run" = true ]; then echo "Dry run: nothing was copied."; else echo "Done."; fi
+timeout_seconds: 3600

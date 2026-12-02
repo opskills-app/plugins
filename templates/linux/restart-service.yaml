@@ -1,0 +1,62 @@
+opskills: runbook/v1
+slug: restart-service
+name: Restart a systemd service
+description: >-
+  Restarts a service with systemctl, waits a moment, and checks that it is active
+  again. Shows its status and its last log lines, so a host where the service didn't
+  come back says why. Roll it out one host at a time to keep the others serving.
+  Needs systemd and the rights to restart the service.
+tags:
+  - services
+  - systemd
+inputs:
+  - name: service
+    label: Service
+    description: The unit's name, like nginx or app.service
+    required: true
+    pattern: '[A-Za-z0-9@_.:-]+'
+  - name: wait
+    label: Seconds to wait before checking
+    type: number
+    default: "5"
+steps:
+  - name: Restart
+    run: |
+      service={{ inputs.service }}
+      if ! command -v systemctl > /dev/null 2>&1; then
+        echo "This host has no systemctl, so this runbook can't restart services on it."
+        exit 2
+      fi
+      if ! systemctl cat -- "$service" > /dev/null 2>&1; then
+        echo "systemd knows no unit $service on this host."
+        exit 2
+      fi
+      echo "Before: $service is $(systemctl is-active -- "$service")."
+      if ! systemctl restart -- "$service"; then
+        echo "systemctl couldn't restart $service."
+        systemctl status --no-pager --lines 20 -- "$service"
+        exit 1
+      fi
+      echo "Restarted $service."
+  - name: Check
+    run: |
+      service={{ inputs.service }}
+      wait={{ inputs.wait }}
+      case "$wait" in
+        ''|*[!0-9]*) wait=5 ;;
+      esac
+      sleep "$wait"
+      state=$(systemctl is-active -- "$service")
+      systemctl status --no-pager --lines 10 -- "$service"
+      if [ "$state" != active ]; then
+        echo "$service is $state, not active."
+        exit 1
+      fi
+      echo "$service is active."
+    output:
+      highlight:
+        - pattern: "is active\\."
+          color: green
+        - pattern: "not active\\.|failed"
+          color: red
+timeout_seconds: 300

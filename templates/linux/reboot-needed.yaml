@@ -1,0 +1,55 @@
+opskills: runbook/v1
+slug: reboot-needed
+name: Check whether a host needs a reboot
+description: >-
+  Says for each host whether it waits for a reboot after updates, and why when the
+  system tells. Reads /var/run/reboot-required on Debian and Ubuntu, asks
+  needs-restarting on Red Hat and its relatives where it is installed, and otherwise
+  compares the running kernel with the newest one in /boot. Hands the answer to later
+  steps as the output
+  "reboot" (yes, no or unknown), and can fail the hosts that need one.
+tags:
+  - checks
+  - patching
+inputs:
+  - name: fail
+    label: Fail a host that needs a reboot
+    type: boolean
+    default: "false"
+steps:
+  - name: Reboot needed?
+    run: |
+      fail={{ inputs.fail }}
+      answer=unknown
+      if [ -e /var/run/reboot-required ]; then
+        answer=yes
+        [ -r /var/run/reboot-required.pkgs ] && echo "Because of: $(sort -u /var/run/reboot-required.pkgs | tr '\n' ' ')"
+      elif command -v needs-restarting > /dev/null 2>&1; then
+        if needs-restarting -r > /dev/null 2>&1; then answer=no; else answer=yes; fi
+      else
+        # The newest kernel in /boot against the one that runs.
+        newest=$(ls -1 /boot/vmlinuz-* 2> /dev/null | sed 's|.*/vmlinuz-||' | sort -V 2> /dev/null | tail -n 1)
+        if [ -n "$newest" ]; then
+          if [ "$newest" = "$(uname -r)" ]; then
+            answer=no
+          else
+            answer=yes
+            echo "The kernel that runs is $(uname -r); the newest installed is $newest."
+          fi
+        elif command -v dpkg > /dev/null 2>&1; then
+          # Debian and Ubuntu say so with the file above when a reboot is wanted.
+          answer=no
+        fi
+      fi
+      echo "::output reboot=$answer"
+      case "$answer" in
+        yes) echo "This host needs a reboot."; [ "$fail" = true ] && exit 1 ;;
+        no) echo "No reboot is needed." ;;
+        *) echo "Can't tell here whether a reboot is needed." ;;
+      esac
+      exit 0
+    output:
+      highlight:
+        - pattern: needs a reboot
+          color: amber
+timeout_seconds: 120

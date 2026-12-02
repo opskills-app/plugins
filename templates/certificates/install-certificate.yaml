@@ -1,0 +1,103 @@
+opskills: runbook/v1
+slug: install-certificate
+name: Put a certificate and its key in place
+description: >-
+  Takes a certificate and its private key as files when the run starts, checks on each
+  host that they belong together and that the certificate hasn't expired, puts them
+  where you say (the key readable by its owner only), keeps the files that were
+  there, and then runs a command of yours to make the service read them, like
+  systemctl reload nginx. Needs openssl on the host.
+tags:
+  - certificates
+inputs:
+  - name: certificate
+    label: Certificate
+    description: The certificate in PEM form, with its chain if the service wants one file
+    type: file
+    required: true
+  - name: key
+    label: Private key
+    description: The key in PEM form, without a passphrase
+    type: file
+    required: true
+  - name: certificate_path
+    label: Where the certificate goes
+    description: Like /etc/ssl/site/shop.pem
+    required: true
+  - name: key_path
+    label: Where the key goes
+    description: Like /etc/ssl/site/shop.key
+    required: true
+  - name: reload
+    label: Then run
+    description: A command that makes the service read them, like systemctl reload nginx
+steps:
+  - name: Check that they belong together
+    run: |
+      cert={{ inputs.certificate }}
+      key={{ inputs.key }}
+      if ! command -v openssl > /dev/null 2>&1; then
+        echo "This host has no openssl, which this runbook checks the files with."
+        exit 2
+      fi
+      if ! openssl x509 -noout -in "$cert" 2> /dev/null; then
+        echo "{{ inputs.certificate.name }} holds no certificate in PEM form."
+        exit 1
+      fi
+      of_cert=$(openssl x509 -noout -pubkey -in "$cert" | openssl pkey -pubin -outform DER 2> /dev/null | openssl dgst -sha256 | sed 's/^.*= *//')
+      of_key=$(openssl pkey -in "$key" -pubout -outform DER -passin pass: 2> /dev/null | openssl dgst -sha256 | sed 's/^.*= *//')
+      if [ -z "$of_key" ] || [ "$of_key" = "$(printf '' | openssl dgst -sha256 | sed 's/^.*= *//')" ]; then
+        echo "{{ inputs.key.name }} holds no private key in PEM form, or it has a passphrase."
+        exit 1
+      fi
+      if [ "$of_cert" != "$of_key" ]; then
+        echo "The key is not the key of this certificate. Nothing was changed."
+        exit 1
+      fi
+      if ! openssl x509 -noout -checkend 0 -in "$cert" > /dev/null; then
+        echo "The certificate has expired ($(openssl x509 -noout -enddate -in "$cert" | cut -d= -f2)). Nothing was changed."
+        exit 1
+      fi
+      echo "The certificate and the key belong together."
+      echo "For: $(openssl x509 -noout -subject -in "$cert" | sed 's/^subject= *//')"
+      echo "Valid until: $(openssl x509 -noout -enddate -in "$cert" | cut -d= -f2)"
+  - name: Put them in place
+    run: |
+      cert={{ inputs.certificate }}
+      key={{ inputs.key }}
+      cert_to={{ inputs.certificate_path }}
+      key_to={{ inputs.key_path }}
+      stamp=$(date +%Y%m%d-%H%M%S)
+      put() {
+        # $1 from, $2 to, $3 rights. The file that was there is kept beside it.
+        if [ -d "$2" ]; then
+          echo "$2 is a folder; give the file's whole path."
+          return 1
+        fi
+        if [ ! -d "$(dirname -- "$2")" ]; then
+          echo "The folder $(dirname -- "$2") isn't there."
+          return 1
+        fi
+        if [ -f "$2" ]; then
+          if cmp -s -- "$1" "$2"; then
+            echo "$2 is already this file."
+            return 0
+          fi
+          cp -p -- "$2" "$2.before-$stamp" || return 1
+          echo "Kept the old $2 as $2.before-$stamp."
+        fi
+        # Written beside it first, then moved, so the service never reads half a file.
+        cp -- "$1" "$2.new-$stamp" && chmod "$3" "$2.new-$stamp" && mv -f -- "$2.new-$stamp" "$2" || { rm -f -- "$2.new-$stamp"; return 1; }
+        echo "Wrote $2."
+      }
+      put "$key" "$key_to" 600 || exit 1
+      put "$cert" "$cert_to" 644 || exit 1
+  - name: Make the service read them
+    when:
+      - value: "{{ inputs.reload }}"
+        op: not_empty
+    run: |
+      reload={{ inputs.reload }}
+      echo "Running: $reload"
+      sh -c "$reload"
+timeout_seconds: 300

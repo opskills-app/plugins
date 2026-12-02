@@ -1,0 +1,38 @@
+opskills: runbook/v1
+slug: failed-units
+name: Show failed systemd units
+description: >-
+  Lists the systemd units that have failed on each host, with the last log lines of
+  each one. A host with a failed unit fails, unless you only want the list. Needs
+  systemd.
+tags:
+  - checks
+  - services
+  - systemd
+inputs:
+  - name: fail
+    label: Fail a host that has failed units
+    type: boolean
+    default: "true"
+steps:
+  - name: Failed units
+    run: |
+      fail={{ inputs.fail }}
+      if ! command -v systemctl > /dev/null 2>&1; then
+        echo "This host has no systemctl."
+        exit 2
+      fi
+      units=$(systemctl list-units --state=failed --no-legend --plain --no-pager 2>/dev/null | awk '{ print $1 }')
+      if [ -z "$units" ]; then
+        echo "No unit has failed."
+        exit 0
+      fi
+      echo "Failed: $(printf '%s\n' "$units" | wc -l | tr -d ' ') unit(s)."
+      for unit in $units; do
+        echo
+        echo "== $unit"
+        systemctl status --no-pager --lines 5 -- "$unit" 2>&1 | sed -n '1,12p'
+      done
+      [ "$fail" = true ] && exit 1
+      exit 0
+timeout_seconds: 120

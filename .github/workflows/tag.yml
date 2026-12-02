@@ -2,8 +2,9 @@ name: Tag releases
 
 # Merges to main: for each plugin whose manifest names a version that has no tag yet and
 # whose release notes exist (<plugin>/releases/v<version>.md), tag the merge commit
-# <plugin>-v<version> and start the Release workflow on that tag. A tag made with the
-# workflow token doesn't start workflows by itself, so this job starts it.
+# <plugin>-v<version> and start the Release workflow on that tag. The runbook templates
+# are tagged the same way, as templates-v<version>, from templates/templates.toml. A tag
+# made with the workflow token doesn't start workflows by itself, so this job starts it.
 
 on:
   push:
@@ -11,6 +12,7 @@ on:
     paths:
       - "*/opskills-plugin.toml"
       - "*/releases/**"
+      - templates/templates.toml
       - .github/workflows/tag.yml
   workflow_dispatch:
 
@@ -38,9 +40,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for manifest in */opskills-plugin.toml; do
+          for manifest in */opskills-plugin.toml templates/templates.toml; do
             dir=$(dirname "$manifest")
-            name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$manifest" | head -1)
+            if [ "$manifest" = templates/templates.toml ]; then
+              name=templates
+            else
+              name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$manifest" | head -1)
+            fi
             version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -1)
             tag="$name-v$version"
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
@@ -51,7 +57,9 @@ jobs:
               echo "::notice::$manifest is at $version but $dir/releases/v$version.md is missing, so $tag isn't tagged yet."
               continue
             fi
-            git tag -a "$tag" -m "OpSkills plugin $name $version" "$GITHUB_SHA"
+            what="plugin $name"
+            [ "$name" = templates ] && what="runbook templates"
+            git tag -a "$tag" -m "OpSkills $what $version" "$GITHUB_SHA"
             git push origin "refs/tags/$tag"
             gh workflow run release.yml --ref "$tag"
             echo "### Tagged $tag on ${GITHUB_SHA:0:7} and started the release" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,31 @@
+opskills: runbook/v1
+slug: empty-file
+name: Empty a file
+description: >-
+  Empties a file without removing it: its owner and its rights stay, and a program
+  that has it open goes on writing to it. Says how large it was. For a log or a spool
+  file that has filled a disk.
+tags:
+  - files
+  - logs
+inputs:
+  - name: path
+    label: File
+    description: The file to empty, like /var/log/app/debug.log
+    required: true
+steps:
+  - name: Empty it
+    run: |
+      file={{ inputs.path }}
+      if [ ! -f "$file" ]; then
+        echo "There is no file $file on this host."
+        exit 2
+      fi
+      before=$(wc -c < "$file" | tr -d ' ')
+      if ! : > "$file"; then
+        echo "Couldn't empty $file as $(id -un)."
+        exit 1
+      fi
+      echo "Emptied $file, which held $before bytes."
+      ls -l -- "$file"
+timeout_seconds: 60

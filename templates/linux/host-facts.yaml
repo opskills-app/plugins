@@ -1,0 +1,34 @@
+opskills: runbook/v1
+slug: host-facts
+name: Show a host's facts
+description: >-
+  Collects what a host is: its operating system, kernel, processors, memory, uptime,
+  load and addresses, shown as a table for each host. Changes nothing. Handy for a
+  first look at a machine, or to compare a group of hosts.
+tags:
+  - checks
+  - inventory
+steps:
+  - name: Facts
+    run: |
+      os=$( (. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-$NAME}") )
+      echo "host=$(hostname)"
+      echo "operating system=${os:-unknown}"
+      echo "kernel=$(uname -r)"
+      echo "architecture=$(uname -m)"
+      echo "processors=$(grep -c ^processor /proc/cpuinfo 2>/dev/null || echo unknown)"
+      awk '/^MemTotal:/ { printf "memory=%.1f GB\n", $2 / 1048576 } /^MemAvailable:/ { printf "memory available=%.1f GB\n", $2 / 1048576 }' /proc/meminfo 2>/dev/null
+      if [ -r /proc/uptime ]; then
+        awk '{ d = int($1 / 86400); h = int(($1 % 86400) / 3600); printf "up for=%d days, %d hours\n", d, h }' /proc/uptime
+      fi
+      [ -r /proc/loadavg ] && echo "load=$(cut -d' ' -f1-3 /proc/loadavg)"
+      if command -v ip > /dev/null 2>&1; then
+        echo "addresses=$(ip -o addr show scope global 2> /dev/null | awk '{ print $4 }' | tr '\n' ' ')"
+      elif hostname -I > /dev/null 2>&1; then
+        echo "addresses=$(hostname -I)"
+      fi
+      echo "time=$(date '+%Y-%m-%d %H:%M:%S %Z')"
+      echo "user=$(id -un)"
+    output:
+      view: keyvalue
+timeout_seconds: 60

@@ -1,13 +1,23 @@
 # OpSkills plugins
 
-Official plugins for [OpSkills](https://opskills.app), the self-hosted runbook
-automation app. Each plugin is a small program that OpSkills runs on its server, in its
-own folder here. Plugins are licensed **Apache-2.0** (the OpSkills core is AGPL-3.0-only).
+Official plugins and runbook templates for [OpSkills](https://opskills.app), the
+self-hosted runbook automation app. Each plugin is a small program that OpSkills runs on
+its server, in its own folder here. Plugins and templates are licensed **Apache-2.0**
+(the OpSkills core is AGPL-3.0-only).
 
 | Plugin | Type | What it does |
 |---|---|---|
 | [`ansible`](ansible/) | Steps, inventory | Runs Ansible playbooks and modules on a runbook's hosts, through OpSkills' agents and SSH hosts; lists an Ansible inventory's hosts |
 | [`ec2`](ec2/) | Inventory | Lists Amazon EC2 instances as hosts, with instance facts and AWS tags as attributes |
+
+## Runbook templates
+
+The [`templates`](templates/) folder holds runbooks for everyday jobs: files, Linux
+hosts, network checks, certificates, Java keystores, Amazon S3, Puppet and Ansible.
+OpSkills (0.39.0 or later) offers them under **Runbooks > Templates**, from the same
+signed catalog as the plugins. Each one is a plain runbook file; its
+[README](templates/README.md) says what a template may hold and how each is tried on
+real hosts.
 
 ## Installing a plugin
 

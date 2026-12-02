@@ -1,0 +1,88 @@
+opskills: runbook/v1
+slug: wait-for-url
+name: Wait until a URL answers
+description: >-
+  Asks a URL from each host, again every few seconds, until it answers with the
+  status you expect or the tries run out. Use it after a deploy to wait for a health
+  check, as the host sees it. Needs curl; with only wget on the host, any answer
+  that isn't an error counts. To ask from the OpSkills server instead, use an HTTP
+  request step.
+tags:
+  - network
+  - wait
+inputs:
+  - name: url
+    label: URL
+    description: Like http://127.0.0.1:8080/health
+    required: true
+    pattern: 'https?://\S+'
+  - name: status
+    label: Expected status
+    type: number
+    default: "200"
+  - name: tries
+    label: Tries
+    type: number
+    default: "30"
+  - name: interval
+    label: Seconds between tries
+    type: number
+    default: "5"
+  - name: insecure
+    label: Accept any certificate
+    description: For a self-signed certificate on a test system
+    type: boolean
+    default: "false"
+steps:
+  - name: Wait for the URL
+    run: |
+      url={{ inputs.url }}
+      status={{ inputs.status }}
+      tries={{ inputs.tries }}
+      interval={{ inputs.interval }}
+      insecure={{ inputs.insecure }}
+      for n in "$status" "$tries" "$interval"; do
+        case "$n" in
+          ''|*[!0-9]*) echo "Status, tries and seconds must be whole numbers."; exit 2 ;;
+        esac
+      done
+      [ "$tries" -ge 1 ] || tries=1
+      if command -v curl > /dev/null 2>&1; then
+        ask() {
+          if [ "$insecure" = true ]; then
+            curl -k -s -o /dev/null --max-time 10 -w '%{http_code}' -- "$url"
+          else
+            curl -s -o /dev/null --max-time 10 -w '%{http_code}' -- "$url"
+          fi
+        }
+      elif command -v wget > /dev/null 2>&1; then
+        echo "No curl here; with wget, any answer that isn't an error counts as $status."
+        ask() {
+          if [ "$insecure" = true ]; then
+            wget -q -T 10 --no-check-certificate -O /dev/null -- "$url" && echo "$status" || echo 000
+          else
+            wget -q -T 10 -O /dev/null -- "$url" && echo "$status" || echo 000
+          fi
+        }
+      else
+        echo "This host has neither curl nor wget."
+        exit 2
+      fi
+      i=1
+      while [ "$i" -le "$tries" ]; do
+        got=$(ask)
+        if [ "$got" = "$status" ]; then
+          echo "$url answers $got (try $i of $tries)."
+          exit 0
+        fi
+        if [ "$got" = 000 ]; then
+          echo "Try $i of $tries: no answer from $url."
+        else
+          echo "Try $i of $tries: $url answers $got, not $status."
+        fi
+        [ "$i" -lt "$tries" ] && sleep "$interval"
+        i=$((i + 1))
+      done
+      echo "Gave up after $tries tries."
+      exit 1
+timeout_seconds: 3600

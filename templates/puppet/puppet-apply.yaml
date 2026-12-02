@@ -1,0 +1,68 @@
+opskills: runbook/v1
+slug: puppet-apply
+name: Apply a Puppet manifest
+description: >-
+  Applies a Puppet manifest on each host with puppet apply, without a Puppet server.
+  Give the manifest as a file when the run starts, or name one that is on the hosts
+  already. It can run without changing anything, to show what it would do. A host
+  fails when a resource failed, and the output says whether anything changed. Needs
+  Puppet on the host.
+tags:
+  - puppet
+  - configuration
+inputs:
+  - name: manifest
+    label: Manifest
+    description: A .pp file to apply; leave empty to use one on the host
+    type: file
+  - name: path
+    label: Or a manifest on the host
+    description: Like /etc/puppetlabs/code/environments/production/manifests/site.pp
+  - name: noop
+    label: Only show what would change
+    type: boolean
+    default: "false"
+  - name: arguments
+    label: More arguments
+    description: Passed to puppet apply, split at spaces, like --modulepath /etc/puppet/modules
+steps:
+  - name: Apply
+    run: |
+      manifest={{ inputs.manifest }}
+      path={{ inputs.path }}
+      noop={{ inputs.noop }}
+      arguments={{ inputs.arguments }}
+      [ -n "$manifest" ] || manifest=$path
+      if [ -z "$manifest" ]; then
+        echo "Give a manifest: a file when the run starts, or a path on the host."
+        exit 2
+      fi
+      if [ ! -f "$manifest" ]; then
+        echo "There is no manifest $manifest on this host."
+        exit 2
+      fi
+      puppet=$(command -v puppet 2> /dev/null)
+      [ -z "$puppet" ] && [ -x /opt/puppetlabs/bin/puppet ] && puppet=/opt/puppetlabs/bin/puppet
+      if [ -z "$puppet" ]; then
+        echo "This host has no puppet program."
+        exit 2
+      fi
+      # The arguments are split at spaces on purpose.
+      set -f
+      set -- apply --detailed-exitcodes --color=false $arguments
+      [ "$noop" = true ] && set -- "$@" --noop
+      log=$(mktemp)
+      "$puppet" "$@" "$manifest" > "$log" 2>&1
+      code=$?
+      cat "$log"
+      # With detailed exit codes: 0 nothing to do, 2 changed, 4 and 6 failures. A run
+      # that only shows ends with 0 either way, and marks what it would do with (noop).
+      would=$(grep -c '(noop)$' "$log")
+      rm -f "$log"
+      case "$code" in
+        0) if [ "$would" -gt 0 ]; then echo "Changes would be made."; else echo "Nothing had to change."; fi ;;
+        2) echo "Changes were made." ;;
+        4|6) echo "Some resources failed."; exit 1 ;;
+        *) echo "puppet apply ended with code $code."; exit 1 ;;
+      esac
+timeout_seconds: 3600

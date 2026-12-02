@@ -1,0 +1,103 @@
+opskills: runbook/v1
+slug: apply-updates
+name: Apply package updates
+description: >-
+  Brings a host's packages up to date with its own package manager (apt, dnf, yum,
+  zypper or apk). It starts as a dry run that lists what would be updated; turn the
+  dry run off to install. Afterwards it says whether the host needs a reboot. Roll it
+  out in batches, least important hosts first.
+tags:
+  - packages
+  - patching
+inputs:
+  - name: dry_run
+    label: Dry run
+    description: Only list the updates
+    type: boolean
+    default: "true"
+steps:
+  - name: Updates
+    run: |
+      dry_run={{ inputs.dry_run }}
+      if [ "$(id -u)" != 0 ]; then
+        echo "Updating packages takes root; these steps run as $(id -un) here."
+        exit 2
+      fi
+      if command -v apt-get > /dev/null 2>&1; then
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -q || { echo "The package lists couldn't be refreshed."; exit 1; }
+        if [ "$dry_run" = true ]; then
+          list=$(apt-get -s -q upgrade | sed -n 's/^Inst \([^ ]*\) .*(\([^ ]*\).*/\1 to \2/p')
+        else
+          apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade || exit 1
+        fi
+      elif command -v dnf > /dev/null 2>&1 || command -v yum > /dev/null 2>&1; then
+        pm=yum; command -v dnf > /dev/null 2>&1 && pm=dnf
+        if [ "$dry_run" = true ]; then
+          list=$($pm -q check-update 2>/dev/null | awk 'NF == 3 && $1 !~ /^(Obsoleting|Security:)/ { print $1 " to " $2 }')
+        else
+          $pm -y -q upgrade || exit 1
+        fi
+      elif command -v zypper > /dev/null 2>&1; then
+        if [ "$dry_run" = true ]; then
+          list=$(zypper --non-interactive --quiet list-updates 2>/dev/null | awk -F'|' 'NR > 2 && NF >= 5 { gsub(/ /, "", $3); gsub(/ /, "", $5); print $3 " to " $5 }')
+        else
+          zypper --non-interactive update || exit 1
+        fi
+      elif command -v apk > /dev/null 2>&1; then
+        apk update --no-progress -q || { echo "The package lists couldn't be refreshed."; exit 1; }
+        if [ "$dry_run" = true ]; then
+          list=$(apk upgrade --simulate --no-progress 2>/dev/null | sed -n 's/^([0-9/]*) Upgrading \([^ ]*\) (\(.*\) -> \(.*\))/\1 to \3/p')
+        else
+          apk upgrade --no-progress || exit 1
+        fi
+      else
+        echo "This host has none of apt-get, dnf, yum, zypper or apk."
+        exit 2
+      fi
+      if [ "$dry_run" = true ]; then
+        if [ -z "$list" ]; then
+          echo "Nothing to update."
+        else
+          echo "Dry run: $(printf '%s\n' "$list" | wc -l | tr -d ' ') package(s) would be updated:"
+          printf '%s\n' "$list"
+        fi
+      else
+        echo "The packages are up to date."
+      fi
+    output:
+      quiet: matching
+      quiet_pattern: "^(Hit:|Get:|Ign:|Fetched |Reading |Building |Calculating |fetch http)"
+  - name: Reboot needed?
+    run: |
+      answer=unknown
+      if [ -e /var/run/reboot-required ]; then
+        answer=yes
+        [ -r /var/run/reboot-required.pkgs ] && echo "Because of: $(sort -u /var/run/reboot-required.pkgs | tr '\n' ' ')"
+      elif command -v needs-restarting > /dev/null 2>&1; then
+        if needs-restarting -r > /dev/null 2>&1; then answer=no; else answer=yes; fi
+      else
+        # The newest kernel in /boot against the one that runs.
+        newest=$(ls -1 /boot/vmlinuz-* 2> /dev/null | sed 's|.*/vmlinuz-||' | sort -V 2> /dev/null | tail -n 1)
+        if [ -n "$newest" ]; then
+          if [ "$newest" = "$(uname -r)" ]; then
+            answer=no
+          else
+            answer=yes
+            echo "The kernel that runs is $(uname -r); the newest installed is $newest."
+          fi
+        elif command -v dpkg > /dev/null 2>&1; then
+          # Debian and Ubuntu say so with the file above when a reboot is wanted.
+          answer=no
+        fi
+      fi
+      case "$answer" in
+        yes) echo "This host needs a reboot." ;;
+        no) echo "No reboot is needed." ;;
+        *) echo "Can't tell here whether a reboot is needed." ;;
+      esac
+    output:
+      highlight:
+        - pattern: needs a reboot
+          color: amber
+timeout_seconds: 3600
