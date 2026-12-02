@@ -1,7 +1,7 @@
 # The runbook templates OpSkills offers under New runbook > Start from a template.
 # Each template is a runbook file, templates/<category>/<slug>.yaml.
 
-version = "0.1.0"
+version = "0.2.0"
 # The oldest OpSkills that reads every template here.
 min_opskills = "0.38.0"
 
@@ -44,3 +44,13 @@ description = "Apply a manifest on each host."
 id = "ansible"
 title = "Ansible"
 description = "Run a playbook on the host itself, with the Ansible that is installed there."
+
+[[category]]
+id = "docker"
+title = "Docker"
+description = "Containers on your hosts: deploy, restart, check, look inside, and clean up."
+
+[[category]]
+id = "kubectl"
+title = "Kubernetes with kubectl"
+description = "For a host that has kubectl or helm and a kubeconfig: apply, restart, upgrade a release, check a cluster."

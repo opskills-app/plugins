@@ -1,0 +1,49 @@
+opskills: runbook/v1
+slug: docker-containers
+name: List a host's containers
+description: >-
+  Shows the containers on each host as a table: name, image, state, how long it has
+  been that way, and ports. Changes nothing. Needs Docker on the host and the rights to
+  use it.
+tags:
+  - docker
+inputs:
+  - name: all
+    label: Stopped ones too
+    type: boolean
+    default: "false"
+  - name: name
+    label: Only names with
+    description: A part of the name, like web; leave empty for all
+    pattern: '[A-Za-z0-9_.-]+'
+steps:
+  - name: Containers
+    run: |
+      all={{ inputs.all }}
+      name={{ inputs.name }}
+      if ! command -v docker > /dev/null 2>&1; then
+        echo "This host has no docker program, which this runbook works with."
+        exit 2
+      fi
+      if ! docker info > /dev/null 2>&1; then
+        echo "Docker doesn't answer on this host. Is it running, and may this user use it?"
+        exit 2
+      fi
+      # Docker's own placeholders start with two braces, which OpSkills reads as its own.
+      o='{''{'
+      c='}''}'
+      set -- ps --format "\"${o}.Names${c}\",\"${o}.Image${c}\",\"${o}.State${c}\",\"${o}.Status${c}\",\"${o}.Ports${c}\""
+      [ "$all" = true ] && set -- "$@" --all
+      [ -n "$name" ] && set -- "$@" --filter "name=$name"
+      rows=$(docker "$@" | sort)
+      if [ -z "$rows" ]; then
+        if [ "$all" = true ]; then echo "No containers."; else echo "No running containers."; fi
+        echo "::output count=0"
+        exit 0
+      fi
+      echo "::view csv"
+      echo "name,image,state,status,ports"
+      echo "$rows"
+      echo "::endview"
+      echo "::output count=$(echo "$rows" | wc -l | tr -d ' ')"
+timeout_seconds: 120

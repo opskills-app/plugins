@@ -1,0 +1,104 @@
+opskills: runbook/v1
+slug: docker-compose-up
+name: Update a Docker Compose project
+description: >-
+  In a folder with a compose file on each host: checks the file, pulls the images, and
+  starts or updates the project's services (docker compose up). Then shows the services
+  and fails the host when one isn't running. Services whose image and settings didn't
+  change are left alone. Needs Docker with Compose on the host.
+tags:
+  - docker
+  - deploy
+inputs:
+  - name: folder
+    label: Folder
+    description: Where the compose file is, like /srv/shop
+    required: true
+  - name: pull
+    label: Pull the images first
+    type: boolean
+    default: "true"
+  - name: wait
+    label: Seconds to wait before checking
+    type: number
+    default: "5"
+steps:
+  - name: Update
+    run: |
+      folder={{ inputs.folder }}
+      pull={{ inputs.pull }}
+      wait={{ inputs.wait }}
+      case "$wait" in
+        ''|*[!0-9]*) wait=5 ;;
+      esac
+      if ! command -v docker > /dev/null 2>&1; then
+        echo "This host has no docker program, which this runbook works with."
+        exit 2
+      fi
+      if docker compose version > /dev/null 2>&1; then
+        compose="docker compose"
+      elif command -v docker-compose > /dev/null 2>&1; then
+        compose=docker-compose
+      else
+        echo "This host has Docker but not Docker Compose, which this runbook works with."
+        exit 2
+      fi
+      if ! docker info > /dev/null 2>&1; then
+        echo "Docker doesn't answer on this host. Is it running, and may this user use it?"
+        exit 2
+      fi
+      if [ ! -d "$folder" ]; then
+        echo "There is no folder $folder on this host."
+        exit 2
+      fi
+      cd "$folder" || exit 2
+      file=""
+      for f in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
+        [ -f "$f" ] && file=$f && break
+      done
+      if [ -z "$file" ]; then
+        echo "The folder $folder has no compose file (compose.yaml or docker-compose.yml)."
+        exit 2
+      fi
+      if ! $compose config --quiet; then
+        echo "The compose file $folder/$file has a mistake. Nothing was changed."
+        exit 1
+      fi
+      if [ "$pull" = true ]; then
+        $compose pull --quiet || { echo "An image couldn't be pulled. Nothing was changed."; exit 1; }
+      fi
+      $compose up --detach --remove-orphans || { echo "The project couldn't be brought up."; exit 1; }
+      sleep "$wait"
+      $compose ps --all
+      # Docker's own placeholders start with two braces, which OpSkills reads as its own.
+      o='{''{'
+      c='}''}'
+      bad=0
+      total=0
+      for id in $($compose ps --all --quiet); do
+        # shellcheck disable=SC2046
+        set -- $(docker container inspect --format "${o}.Name${c} ${o}.State.Status${c} ${o}.State.ExitCode${c} ${o}if .State.Health${c}${o}.State.Health.Status${c}${o}else${c}-${o}end${c}" "$id" 2> /dev/null)
+        total=$((total + 1))
+        name=${1#/}
+        # A service that did its job and ended well is fine.
+        if [ "$2" = exited ] && [ "$3" = 0 ]; then
+          continue
+        fi
+        if [ "$2" != running ] || [ "$4" = unhealthy ]; then
+          bad=$((bad + 1))
+          if [ "$2" = running ]; then echo "$name is running but unhealthy."; else echo "$name is $2 (exit code $3), not running."; fi
+          docker logs --tail 15 "$id" 2>&1 | sed 's/^/  /'
+        fi
+      done
+      if [ "$bad" -gt 0 ]; then
+        echo "Containers of the project that aren't running: $bad of $total."
+        exit 1
+      fi
+      echo "The project is up: $total containers."
+    output:
+      highlight:
+        - pattern: "The project is up.*"
+          color: green
+        - pattern: "not running\\.|unhealthy\\.|that aren't running.*"
+          color: red
+timeout_seconds: 1800

@@ -14,7 +14,8 @@ its server, in its own folder here. Plugins and templates are licensed **Apache-
 ## Runbook templates
 
 The [`templates`](templates/) folder holds runbooks for everyday jobs: files, Linux
-hosts, network checks, certificates, Java keystores, Amazon S3, Puppet and Ansible.
+hosts, network checks, certificates, Java keystores, Amazon S3, Puppet, Ansible, Docker,
+and Kubernetes with kubectl and Helm.
 OpSkills (0.39.0 or later) offers them under **Runbooks > Templates**, from the same
 signed catalog as the plugins. Each one is a plain runbook file; its
 [README](templates/README.md) says what a template may hold and how each is tried on

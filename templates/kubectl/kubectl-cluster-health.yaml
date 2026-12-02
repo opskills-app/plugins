@@ -1,0 +1,88 @@
+opskills: runbook/v1
+slug: kubectl-cluster-health
+name: Check a cluster's nodes and pods
+description: >-
+  From a host that has kubectl: lists the cluster's nodes that aren't ready and the
+  pods that aren't running or aren't ready, and fails when there are any. Changes
+  nothing. Give it a schedule and a notification on failure. Needs kubectl on the host
+  and a kubeconfig file; it looks in the user's own .kube folder, then where kubeadm
+  and k3s put theirs. The Kubernetes plugin does this kind of work without kubectl.
+tags:
+  - kubernetes
+  - checks
+inputs:
+  - name: namespace
+    label: Namespace
+    description: Leave empty for the pods of every namespace
+    pattern: '[a-z0-9-]+'
+  - name: kubeconfig
+    label: Kubeconfig file
+    description: Leave empty to find it on the host
+steps:
+  - name: Check
+    run: |
+      namespace={{ inputs.namespace }}
+      kubeconfig={{ inputs.kubeconfig }}
+      if ! command -v kubectl > /dev/null 2>&1; then
+        echo "This host has no kubectl, which this runbook works with."
+        exit 2
+      fi
+      # Steps have a home folder of their own; the kubeconfig is in the user's real one.
+      if [ -z "$kubeconfig" ]; then
+        home=$(awk -F: -v uid="$(id -u)" '$3 == uid { print $6 }' /etc/passwd 2> /dev/null)
+        for f in "$home/.kube/config" /etc/kubernetes/admin.conf /etc/rancher/k3s/k3s.yaml; do
+          [ -r "$f" ] && kubeconfig=$f && break
+        done
+      fi
+      if [ -z "$kubeconfig" ] || [ ! -r "$kubeconfig" ]; then
+        echo "No kubeconfig file was found on this host${kubeconfig:+ at $kubeconfig}. Give its path."
+        exit 2
+      fi
+      export KUBECONFIG="$kubeconfig"
+      if ! nodes=$(kubectl get nodes --no-headers 2>&1); then
+        echo "kubectl couldn't reach the cluster with $kubeconfig:"
+        echo "$nodes"
+        exit 2
+      fi
+      total_nodes=$(echo "$nodes" | grep -c .)
+      bad_nodes=$(echo "$nodes" | awk '$2 !~ /^Ready/ { print $1 "," $2 "," $5 }')
+      cordoned=$(echo "$nodes" | awk '$2 ~ /SchedulingDisabled/ { print $1 }' | tr '\n' ' ')
+      if [ -n "$namespace" ]; then
+        pods=$(kubectl get pods --namespace "$namespace" --no-headers 2>&1 | awk -v ns="$namespace" '{ print ns, $0 }')
+      else
+        pods=$(kubectl get pods --all-namespaces --no-headers 2>&1)
+      fi
+      total_pods=$(echo "$pods" | grep -c -v '^No resources found')
+      # Not running, or running with containers that aren't ready. Finished pods are fine.
+      bad_pods=$(echo "$pods" | awk '$4 != "" && $4 != "Completed" && $4 != "Succeeded" { split($3, r, "/"); if ($4 != "Running" || r[1] != r[2]) print $1 "," $2 "," $3 "," $4 "," $5 }')
+      echo "Nodes: $total_nodes. Pods${namespace:+ in the namespace $namespace}: $total_pods."
+      [ -n "$cordoned" ] && echo "Cordoned (no new pods are placed there): $cordoned"
+      failed=0
+      if [ -n "$bad_nodes" ]; then
+        failed=1
+        echo "::view csv"
+        echo "node,status,version"
+        echo "$bad_nodes"
+        echo "::endview"
+        echo "Nodes that aren't ready: $(echo "$bad_nodes" | grep -c .)."
+      else
+        echo "Every node is ready."
+      fi
+      if [ -n "$bad_pods" ]; then
+        failed=1
+        echo "::view csv"
+        echo "namespace,pod,ready,status,restarts"
+        echo "$bad_pods"
+        echo "::endview"
+        echo "Pods that aren't running or aren't ready: $(echo "$bad_pods" | grep -c .)."
+      else
+        echo "Every pod is running."
+      fi
+      exit "$failed"
+    output:
+      highlight:
+        - pattern: "Every (node|pod) is (ready|running)\\."
+          color: green
+        - pattern: "(Nodes|Pods) that aren't.*"
+          color: red
+timeout_seconds: 300

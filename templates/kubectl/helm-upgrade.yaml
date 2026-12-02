@@ -1,0 +1,116 @@
+opskills: runbook/v1
+slug: helm-upgrade
+name: Install or upgrade a Helm release
+description: >-
+  From a host that has helm: installs a chart as a release, or upgrades the release when
+  it is there (helm upgrade --install), and waits until its workloads are ready. When
+  that fails, Helm takes the release back to how it was, and the host fails. With the
+  dry run on, it shows what would be applied and changes nothing. Needs helm on the
+  host and a kubeconfig file; it looks in the user's own .kube folder, then where
+  kubeadm and k3s put theirs.
+tags:
+  - kubernetes
+  - helm
+  - deploy
+inputs:
+  - name: release
+    label: Release
+    description: Its name, like shop
+    required: true
+    pattern: '[a-z0-9.-]+'
+  - name: chart
+    label: Chart
+    description: A folder on the host, an oci:// address, or repo/chart of a repository the host knows
+    required: true
+    pattern: '\S+'
+  - name: namespace
+    label: Namespace
+    description: Created when it isn't there; leave empty for the kubeconfig's
+    pattern: '[a-z0-9-]+'
+  - name: version
+    label: Chart version
+    description: Leave empty for the newest
+    pattern: '[A-Za-z0-9.+-]+'
+  - name: values_file
+    label: Values file
+    description: A file on the host, like /srv/shop/values.yaml; leave empty for the chart's own
+  - name: set
+    label: Values
+    description: Like image.tag=1.4.2 replicas=3, separated by spaces
+  - name: dry_run
+    label: Dry run
+    description: Only show what would be applied
+    type: boolean
+    default: "false"
+  - name: wait
+    label: Wait at most (seconds)
+    type: number
+    default: "300"
+  - name: kubeconfig
+    label: Kubeconfig file
+    description: Leave empty to find it on the host
+steps:
+  - name: Upgrade
+    run: |
+      release={{ inputs.release }}
+      chart={{ inputs.chart }}
+      namespace={{ inputs.namespace }}
+      version={{ inputs.version }}
+      values_file={{ inputs.values_file }}
+      values={{ inputs.set }}
+      dry_run={{ inputs.dry_run }}
+      wait={{ inputs.wait }}
+      kubeconfig={{ inputs.kubeconfig }}
+      case "$wait" in
+        ''|*[!0-9]*) wait=300 ;;
+      esac
+      if ! command -v helm > /dev/null 2>&1; then
+        echo "This host has no helm, which this runbook works with."
+        exit 2
+      fi
+      # Steps have a home folder of their own; the kubeconfig and Helm's own settings
+      # (its repositories) are in the user's real one.
+      home=$(awk -F: -v uid="$(id -u)" '$3 == uid { print $6 }' /etc/passwd 2> /dev/null)
+      if [ -z "$kubeconfig" ]; then
+        for f in "$home/.kube/config" /etc/kubernetes/admin.conf /etc/rancher/k3s/k3s.yaml; do
+          [ -r "$f" ] && kubeconfig=$f && break
+        done
+      fi
+      if [ -z "$kubeconfig" ] || [ ! -r "$kubeconfig" ]; then
+        echo "No kubeconfig file was found on this host${kubeconfig:+ at $kubeconfig}. Give its path."
+        exit 2
+      fi
+      export KUBECONFIG="$kubeconfig"
+      if [ -n "$home" ] && [ -d "$home" ]; then
+        export HOME="$home"
+      fi
+      if [ -n "$values_file" ] && [ ! -r "$values_file" ]; then
+        echo "There is no values file $values_file on this host."
+        exit 2
+      fi
+      # Newer Helm calls "take it back when it fails" by another name.
+      if helm upgrade --help 2> /dev/null | grep -q -- --rollback-on-failure; then
+        undo=--rollback-on-failure
+      else
+        undo=--atomic
+      fi
+      set -- upgrade "$release" "$chart" --install --wait "$undo" --timeout "${wait}s"
+      [ -n "$namespace" ] && set -- "$@" --namespace "$namespace" --create-namespace
+      [ -n "$version" ] && set -- "$@" --version "$version"
+      [ -n "$values_file" ] && set -- "$@" --values "$values_file"
+      for v in $values; do
+        set -- "$@" --set "$v"
+      done
+      if [ "$dry_run" = true ]; then
+        helm "$@" --dry-run || exit 1
+        echo "Dry run: nothing was changed."
+        exit 0
+      fi
+      if ! helm "$@"; then
+        echo "The release $release wasn't upgraded. Helm took it back to how it was."
+        exit 1
+      fi
+      set -- history "$release" --max 5
+      [ -n "$namespace" ] && set -- "$@" --namespace "$namespace"
+      helm "$@"
+timeout_seconds: 1800

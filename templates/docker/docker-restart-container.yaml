@@ -1,0 +1,91 @@
+opskills: runbook/v1
+slug: docker-restart-container
+name: Restart a container
+description: >-
+  Restarts one or more containers on each host, waits, and checks that each is running
+  again, and healthy when the image has a health check. A container that didn't come
+  back shows its last log lines and fails the host. Roll it out one host at a time to
+  keep the others serving. Needs Docker on the host.
+tags:
+  - docker
+  - services
+inputs:
+  - name: names
+    label: Containers
+    description: One name, or several separated by spaces
+    required: true
+    pattern: '[A-Za-z0-9_. -]+'
+  - name: wait
+    label: Seconds to wait before checking
+    type: number
+    default: "5"
+steps:
+  - name: Restart
+    run: |
+      names={{ inputs.names }}
+      if ! command -v docker > /dev/null 2>&1; then
+        echo "This host has no docker program, which this runbook works with."
+        exit 2
+      fi
+      if ! docker info > /dev/null 2>&1; then
+        echo "Docker doesn't answer on this host. Is it running, and may this user use it?"
+        exit 2
+      fi
+      for n in $names; do
+        if ! docker container inspect "$n" > /dev/null 2>&1; then
+          echo "There is no container $n on this host. Nothing was restarted."
+          exit 2
+        fi
+      done
+      for n in $names; do
+        if ! docker restart "$n" > /dev/null; then
+          echo "Docker couldn't restart $n."
+          exit 1
+        fi
+        echo "Restarted $n."
+      done
+  - name: Check
+    run: |
+      names={{ inputs.names }}
+      wait={{ inputs.wait }}
+      case "$wait" in
+        ''|*[!0-9]*) wait=5 ;;
+      esac
+      sleep "$wait"
+      # Docker's own placeholders start with two braces, which OpSkills reads as its own.
+      o='{''{'
+      c='}''}'
+      facts="${o}.State.Status${c} ${o}if .State.Health${c}${o}.State.Health.Status${c}${o}else${c}-${o}end${c}"
+      failed=0
+      for n in $names; do
+        tries=0
+        while :; do
+          # shellcheck disable=SC2046
+          set -- $(docker container inspect --format "$facts" "$n" 2> /dev/null)
+          state=${1:-missing}
+          health=${2:--}
+          # A health check that hasn't answered yet gets a minute.
+          if [ "$state" = running ] && [ "$health" = starting ] && [ "$tries" -lt 12 ]; then
+            tries=$((tries + 1))
+            sleep 5
+            continue
+          fi
+          break
+        done
+        if [ "$state" = running ] && [ "$health" != unhealthy ] && [ "$health" != starting ]; then
+          if [ "$health" = healthy ]; then echo "$n is running and healthy."; else echo "$n is running."; fi
+        else
+          failed=$((failed + 1))
+          if [ "$state" = running ]; then echo "$n is running but $health."; else echo "$n is $state, not running."; fi
+          echo "Its last log lines:"
+          docker logs --tail 20 "$n" 2>&1 | sed 's/^/  /'
+        fi
+      done
+      [ "$failed" = 0 ] || exit 1
+    output:
+      highlight:
+        - pattern: "is running( and healthy)?\\."
+          color: green
+        - pattern: "not running\\.|but (unhealthy|starting)\\."
+          color: red
+timeout_seconds: 300

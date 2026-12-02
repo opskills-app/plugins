@@ -1,0 +1,56 @@
+opskills: runbook/v1
+slug: docker-exec
+name: Run a command in a container
+description: >-
+  Runs a shell command inside a running container on each host and shows what it
+  prints. The host fails when the command does. Needs Docker on the host, and a shell
+  (sh) in the container's image.
+tags:
+  - docker
+inputs:
+  - name: name
+    label: Container
+    required: true
+    pattern: '[A-Za-z0-9_.-]+'
+  - name: command
+    label: Command
+    description: Run with sh -c inside the container, like ls -l /data
+    required: true
+  - name: user
+    label: As user
+    description: A user name or id in the container; leave empty for the container's own
+    pattern: '[A-Za-z0-9_.:-]+'
+steps:
+  - name: Run
+    run: |
+      name={{ inputs.name }}
+      command={{ inputs.command }}
+      user={{ inputs.user }}
+      if ! command -v docker > /dev/null 2>&1; then
+        echo "This host has no docker program, which this runbook works with."
+        exit 2
+      fi
+      if ! docker info > /dev/null 2>&1; then
+        echo "Docker doesn't answer on this host. Is it running, and may this user use it?"
+        exit 2
+      fi
+      # Docker's own placeholders start with two braces, which OpSkills reads as its own.
+      o='{''{'
+      c='}''}'
+      if ! state=$(docker container inspect --format "${o}.State.Status${c}" "$name" 2> /dev/null); then
+        echo "There is no container $name on this host."
+        exit 2
+      fi
+      if [ "$state" != running ]; then
+        echo "The container $name is $state, not running, so nothing can be run in it."
+        exit 2
+      fi
+      set -- exec
+      [ -n "$user" ] && set -- "$@" --user "$user"
+      docker "$@" "$name" sh -c "$command"
+      code=$?
+      if [ "$code" = 126 ] || [ "$code" = 127 ]; then
+        echo "The command couldn't be started in $name (exit code $code). Does its image have sh, and the program?"
+      fi
+      exit "$code"
+timeout_seconds: 600

@@ -1,0 +1,88 @@
+opskills: runbook/v1
+slug: docker-check-containers
+name: Check that containers are running
+description: >-
+  Looks at containers on each host and fails the host when one isn't running, keeps
+  restarting, or reports itself unhealthy. Name the containers, or leave the names empty
+  to check every container that Docker is told to keep running (a restart policy other
+  than "no"). Changes nothing. Give it a schedule and a notification on failure to hear
+  about a container that went down. Needs Docker on the host.
+tags:
+  - docker
+  - checks
+inputs:
+  - name: names
+    label: Containers
+    description: Names separated by spaces, like web worker; leave empty for every container with a restart policy
+    pattern: '[A-Za-z0-9_. -]+'
+steps:
+  - name: Check
+    run: |
+      names={{ inputs.names }}
+      if ! command -v docker > /dev/null 2>&1; then
+        echo "This host has no docker program, which this runbook works with."
+        exit 2
+      fi
+      if ! docker info > /dev/null 2>&1; then
+        echo "Docker doesn't answer on this host. Is it running, and may this user use it?"
+        exit 2
+      fi
+      # Docker's own placeholders start with two braces, which OpSkills reads as its own.
+      o='{''{'
+      c='}''}'
+      named=true
+      if [ -z "$names" ]; then
+        named=false
+        names=$(docker ps --all --format "${o}.Names${c}" | sort)
+      fi
+      facts="${o}.State.Status${c} ${o}if .State.Health${c}${o}.State.Health.Status${c}${o}else${c}-${o}end${c} ${o}.RestartCount${c} ${o}.HostConfig.RestartPolicy.Name${c}"
+      rows=""
+      total=0
+      bad=0
+      for n in $names; do
+        if ! info=$(docker container inspect --format "$facts" "$n" 2> /dev/null); then
+          rows="$rows$n,missing,-,-,there is no such container
+      "
+          total=$((total + 1))
+          bad=$((bad + 1))
+          continue
+        fi
+        # shellcheck disable=SC2086
+        set -- $info
+        state=$1
+        health=$2
+        restarts=$3
+        policy=${4:-no}
+        # Without names: only what Docker is told to keep running.
+        if [ "$named" = false ] && [ "$policy" = no ]; then
+          continue
+        fi
+        verdict=fine
+        [ "$state" = running ] || verdict="not running"
+        [ "$health" = unhealthy ] && verdict=unhealthy
+        [ "$state" = restarting ] && verdict="keeps restarting"
+        [ "$verdict" = fine ] || bad=$((bad + 1))
+        total=$((total + 1))
+        rows="$rows$n,$state,$health,$restarts,$verdict
+      "
+      done
+      if [ "$total" = 0 ]; then
+        echo "This host has no containers that Docker is told to keep running."
+        exit 0
+      fi
+      echo "::view csv"
+      echo "container,state,health,restarts,verdict"
+      printf '%s' "$rows" | sed 's/^ *//'
+      echo "::endview"
+      if [ "$bad" -gt 0 ]; then
+        echo "Containers that need a look: $bad of $total."
+        exit 1
+      fi
+      if [ "$total" = 1 ]; then echo "The container is running."; else echo "All $total containers are running."; fi
+    output:
+      highlight:
+        - pattern: "not running|unhealthy|keeps restarting|no such container|need a look.*"
+          color: red
+        - pattern: "(is|are) running\\."
+          color: green
+timeout_seconds: 120
