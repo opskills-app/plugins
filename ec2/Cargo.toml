@@ -1,6 +1,6 @@
 [package]
 name = "opskills-ec2"
-version = "0.1.0"
+version = "0.1.1"
 description = "OpSkills inventory plugin: Amazon EC2 instances as hosts"
 edition.workspace = true
 license.workspace = true

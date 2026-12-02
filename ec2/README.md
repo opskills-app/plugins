@@ -40,7 +40,7 @@ for one). The plugin then needs `sts:AssumeRole` on that role.
 | Setting | Default | |
 |---|---|---|
 | Regions | `us-east-1` | Comma separated, or `all` for every region enabled in the account |
-| Instance states | `running` | Comma separated; empty for every state |
+| Instance states | `running` | Comma separated, like `running, stopped`, or `all` for every state |
 | EC2 filters | | `Name=Value1,Value2` pairs separated by `;`, like `tag:Environment=prod;instance-type=t3.*` ([filter names](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeInstances.html)) |
 | Connect to | `private_ip` | The address SSH uses: `private_ip`, `private_dns`, `public_ip` or `public_dns` |
 | AWS tags that become OpSkills tags | | Tag keys like `Role`; a value `web,api` gives the tags `web` and `api` |

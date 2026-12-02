@@ -2,7 +2,7 @@
 # one to the plugin as OPSKILLS_CONFIG_<KEY>.
 name = "ec2"
 title = "Amazon EC2"
-version = "0.1.0"
+version = "0.1.1"
 type = "inventory"
 description = "Lists EC2 instances as hosts, with instance facts and AWS tags as attributes."
 executable = "opskills-ec2"
@@ -24,7 +24,7 @@ key = "STATES"
 label = "Instance states"
 type = "list"
 default = "running"
-help = "Only instances in these states, like running, stopped. Leave empty for every state."
+help = "Only instances in these states, like running, stopped, or all for every state."
 
 [[settings]]
 key = "FILTERS"
