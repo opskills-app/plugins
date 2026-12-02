@@ -1,0 +1,65 @@
+opskills: runbook/v1
+slug: wait-for-port
+name: Wait until a port answers
+description: >-
+  Tries from each host to open a TCP connection to a host and port, again every few
+  seconds, until it works or the tries run out. Use it after a restart, before the
+  steps that need the service, or to check that a firewall lets a host through. Uses
+  nc, bash or python3, whichever the host has.
+tags:
+  - network
+  - wait
+inputs:
+  - name: host
+    label: Host
+    description: A name or an address, like db-1.acme.example or 127.0.0.1
+    required: true
+    pattern: '[A-Za-z0-9.:_-]+'
+  - name: port
+    label: Port
+    type: number
+    required: true
+  - name: tries
+    label: Tries
+    type: number
+    default: "30"
+  - name: interval
+    label: Seconds between tries
+    type: number
+    default: "5"
+steps:
+  - name: Wait for the port
+    run: |
+      host={{ inputs.host }}
+      port={{ inputs.port }}
+      tries={{ inputs.tries }}
+      interval={{ inputs.interval }}
+      for n in "$port" "$tries" "$interval"; do
+        case "$n" in
+          ''|*[!0-9]*) echo "Port, tries and seconds must be whole numbers."; exit 2 ;;
+        esac
+      done
+      [ "$tries" -ge 1 ] || tries=1
+      if command -v nc > /dev/null 2>&1; then
+        open() { nc -z -w 3 "$host" "$port" > /dev/null 2>&1; }
+      elif command -v bash > /dev/null 2>&1 && command -v timeout > /dev/null 2>&1; then
+        open() { timeout 3 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$host" "$port" > /dev/null 2>&1; }
+      elif command -v python3 > /dev/null 2>&1; then
+        open() { python3 -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 3).close()' "$host" "$port" > /dev/null 2>&1; }
+      else
+        echo "This host has none of nc, bash or python3 to try a connection with."
+        exit 2
+      fi
+      i=1
+      while [ "$i" -le "$tries" ]; do
+        if open; then
+          echo "$host:$port answers (try $i of $tries)."
+          exit 0
+        fi
+        echo "Try $i of $tries: $host:$port doesn't answer."
+        [ "$i" -lt "$tries" ] && sleep "$interval"
+        i=$((i + 1))
+      done
+      echo "Gave up after $tries tries: $host:$port doesn't answer from $(hostname)."
+      exit 1
+timeout_seconds: 3600

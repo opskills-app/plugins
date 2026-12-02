@@ -39,6 +39,9 @@ jobs:
       - name: Manifests
         run: python3 scripts/check.py
 
+      - name: Templates
+        run: python3 scripts/templates.py check
+
       - name: Shell scripts
         run: shellcheck scripts/*.sh */tests/*.sh
 
@@ -56,7 +59,7 @@ jobs:
           ec2/tests/moto.sh target/debug/opskills-ec2
 
       - name: Python files
-        run: python3 -m py_compile */files/*/*.py */tests/*.py
+        run: python3 -m py_compile scripts/*.py */files/*/*.py */tests/*.py
 
       # The Ansible plugin with a real ansible-playbook, against a stand-in for the
       # OpSkills bridge that runs each host's commands in a folder of its own.
@@ -66,6 +69,26 @@ jobs:
           ansible --version | head -1
           cargo build --locked -p opskills-ansible
           ansible/tests/local.sh target/debug/opskills-ansible
+
+  # Every template through the reader of the OpSkills it says it needs, and the ones that
+  # need nothing special run for real, on that server in a container.
+  templates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Templates on an OpSkills server
+        run: templates/tests/server.sh
+
+      - name: The archive builds the same twice
+        run: |
+          python3 scripts/templates.py build dist
+          first=$(sha256sum dist/*.tar.gz)
+          python3 scripts/templates.py build dist
+          [ "$first" = "$(sha256sum dist/*.tar.gz)" ]
+          tar -tzf dist/*.tar.gz | head
 
   package:
     runs-on: ubuntu-24.04

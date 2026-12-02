@@ -8,4 +8,7 @@ licensed under it (section 5 of the license). No separate agreement is needed.
 - Keep plugins small: a static program, no runtime to install on the OpSkills server.
 - Never take credentials from what a plugin lists; only from its settings.
 - `cargo clippy --all-targets -- -D warnings` and `cargo test` must pass.
+- A runbook template is a runbook file with its test cases: see
+  [templates/README.md](templates/README.md). `scripts/templates.py check` and
+  `templates/tests/server.sh` must pass.
 - Report security problems privately (see [SECURITY.md](SECURITY.md)), not in issues.

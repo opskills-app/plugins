@@ -1,0 +1,91 @@
+opskills: runbook/v1
+slug: delete-old-files
+name: Delete old files in a folder
+description: >-
+  Removes the files in a folder that were last changed more than a number of days ago
+  and whose names match a pattern. It starts as a dry run that only lists what would
+  go, with the space that would come free; turn the dry run off to delete. Folders
+  are never removed.
+tags:
+  - files
+  - cleanup
+inputs:
+  - name: folder
+    label: Folder
+    description: Where to look, like /var/backups/db
+    required: true
+  - name: days
+    label: Older than (days)
+    type: number
+    default: "30"
+  - name: names
+    label: File names
+    description: A pattern like *.gz
+    default: "*"
+  - name: subfolders
+    label: Look in subfolders too
+    type: boolean
+    default: "false"
+  - name: dry_run
+    label: Dry run
+    description: Only list what would be deleted
+    type: boolean
+    default: "true"
+steps:
+  - name: Find and delete
+    run: |
+      folder={{ inputs.folder }}
+      days={{ inputs.days }}
+      names={{ inputs.names }}
+      subfolders={{ inputs.subfolders }}
+      dry_run={{ inputs.dry_run }}
+      [ -n "$names" ] || names='*'
+      case "$days" in
+        ''|*[!0-9]*) echo "Days must be a whole number."; exit 2 ;;
+      esac
+      if [ ! -d "$folder" ]; then
+        echo "There is no folder $folder on this host."
+        exit 2
+      fi
+      # Never the top of the filesystem or a system folder itself.
+      real=$(cd "$folder" && pwd -P)
+      case "$real" in
+        /|/bin|/boot|/dev|/etc|/lib|/lib64|/proc|/root|/run|/sbin|/sys|/usr|/var)
+          echo "$real is a system folder; this runbook won't delete in it. Name a folder below it."
+          exit 2 ;;
+      esac
+      list=$(mktemp)
+      if [ "$subfolders" = true ]; then
+        find "$real" -type f -name "$names" -mtime +"$days" > "$list"
+      else
+        find "$real" -maxdepth 1 -type f -name "$names" -mtime +"$days" > "$list"
+      fi
+      count=$(wc -l < "$list" | tr -d ' ')
+      if [ "$count" -eq 0 ]; then
+        echo "No file in $real is older than $days days and named $names."
+        rm -f "$list"
+        exit 0
+      fi
+      kb=0
+      while IFS= read -r f; do
+        size=$(du -k -- "$f" 2>/dev/null | cut -f1)
+        kb=$((kb + ${size:-0}))
+      done < "$list"
+      if [ "$dry_run" = true ]; then
+        echo "Dry run: $count file(s) would be deleted, $((kb / 1024)) MB:"
+        head -n 50 "$list"
+        [ "$count" -le 50 ] || echo "... and $((count - 50)) more."
+      else
+        failed=0
+        while IFS= read -r f; do
+          rm -f -- "$f" || failed=$((failed + 1))
+        done < "$list"
+        echo "Deleted $((count - failed)) file(s) in $real, $((kb / 1024)) MB."
+        if [ "$failed" -gt 0 ]; then
+          echo "$failed file(s) couldn't be deleted."
+          rm -f "$list"
+          exit 1
+        fi
+      fi
+      rm -f "$list"
+timeout_seconds: 900

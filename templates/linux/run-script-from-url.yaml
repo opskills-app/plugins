@@ -1,0 +1,79 @@
+opskills: runbook/v1
+slug: run-script-from-url
+name: Run a script from a URL
+description: >-
+  Downloads a script on each host and runs it there. Give the script's SHA-256 and it
+  runs only when the download matches; without one, the hash of what was downloaded
+  is shown so you can pin it next time. Needs curl or wget on the host. Only run
+  scripts from a place you trust.
+tags:
+  - scripts
+inputs:
+  - name: url
+    label: URL
+    description: Where the script is, like https://files.acme.example/setup.sh
+    required: true
+    pattern: 'https?://\S+'
+  - name: sha256
+    label: SHA-256 of the script
+    description: 64 hex digits; the script isn't run when the download differs
+    pattern: '[0-9a-fA-F]{64}'
+  - name: arguments
+    label: Arguments
+    description: Passed to the script, split at spaces
+  - name: interpreter
+    label: Run it with
+    type: choice
+    choices:
+      - sh
+      - bash
+      - python3
+    default: sh
+steps:
+  - name: Download
+    run: |
+      url={{ inputs.url }}
+      want={{ inputs.sha256 }}
+      script="$PWD/downloaded-script"
+      if command -v curl > /dev/null 2>&1; then
+        curl -fsSL --retry 2 --max-time 120 -o "$script" -- "$url"
+      elif command -v wget > /dev/null 2>&1; then
+        wget -q -T 120 -O "$script" -- "$url"
+      else
+        echo "This host has neither curl nor wget."
+        exit 2
+      fi
+      if [ $? -ne 0 ] || [ ! -s "$script" ]; then
+        echo "Couldn't download $url."
+        rm -f "$script"
+        exit 1
+      fi
+      got=$(sha256sum "$script" | cut -d' ' -f1)
+      echo "Downloaded $(wc -c < "$script" | tr -d ' ') bytes, SHA-256 $got."
+      if [ -n "$want" ]; then
+        if [ "$got" != "$(printf '%s' "$want" | tr 'A-F' 'a-f')" ]; then
+          echo "That is not the SHA-256 you gave, so the script isn't run."
+          rm -f "$script"
+          exit 1
+        fi
+        echo "It matches the SHA-256 you gave."
+      else
+        echo "No SHA-256 was given, so it runs unchecked."
+      fi
+  - name: Run
+    run: |
+      interpreter={{ inputs.interpreter }}
+      arguments={{ inputs.arguments }}
+      script="$PWD/downloaded-script"
+      if ! command -v "$interpreter" > /dev/null 2>&1; then
+        echo "This host has no $interpreter."
+        rm -f "$script"
+        exit 2
+      fi
+      # The arguments are split at spaces on purpose.
+      set -f
+      "$interpreter" "$script" $arguments
+      result=$?
+      rm -f "$script"
+      exit "$result"
+timeout_seconds: 1800

@@ -1,0 +1,85 @@
+opskills: runbook/v1
+slug: s3-sync
+name: Sync a folder with an S3 bucket
+description: >-
+  Makes the destination hold what the source holds: copies what is new or changed,
+  between a folder on the host and an S3 location, in either direction. It can also
+  remove from the destination what the source doesn't have. It starts as a dry run that
+  shows what would happen; turn the dry run off to do it. Needs the aws program (the AWS
+  CLI) on the host, which uses the host's own credentials: an instance role, or the keys
+  in the .aws folder of the user the steps run as. To use keys from the vault, add
+  AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY there and tick them under Secrets.
+tags:
+  - aws
+  - s3
+inputs:
+  - name: source
+    label: From
+    description: A folder on the host or an S3 location, like /var/www/assets
+    required: true
+  - name: destination
+    label: To
+    description: A folder on the host or an S3 location, like s3://acme-site/assets/
+    required: true
+  - name: remove_extra
+    label: Remove from the destination what the source doesn't have
+    type: boolean
+    default: "false"
+  - name: only
+    label: Only names like
+    description: A pattern like *.log; leave empty for everything
+  - name: except
+    label: Except names like
+    description: A pattern like *.tmp
+  - name: dry_run
+    label: Dry run
+    description: Only show what would happen
+    type: boolean
+    default: "true"
+  - name: region
+    label: Region
+    description: Like eu-west-1; leave empty for the host's default
+    pattern: '[a-z0-9-]+'
+  - name: endpoint
+    label: Endpoint URL
+    description: For S3-compatible storage, like https://minio.acme.example; leave empty for AWS
+    pattern: 'https?://\S+'
+steps:
+  - name: Sync
+    run: |
+      source={{ inputs.source }}
+      destination={{ inputs.destination }}
+      remove_extra={{ inputs.remove_extra }}
+      only={{ inputs.only }}
+      except={{ inputs.except }}
+      dry_run={{ inputs.dry_run }}
+      case "$source$destination" in
+        *s3://*) ;;
+        *) echo "One of the two must be an S3 location (s3://bucket/...)."; exit 2 ;;
+      esac
+      region={{ inputs.region }}
+      endpoint={{ inputs.endpoint }}
+      if ! command -v aws > /dev/null 2>&1; then
+        echo "This host has no aws program (the AWS CLI), which this runbook works with."
+        exit 2
+      fi
+      # Steps have a home folder of their own; the aws settings are in the user's real one.
+      home=$(awk -F: -v uid="$(id -u)" '$3 == uid { print $6 }' /etc/passwd 2> /dev/null)
+      if [ -z "$AWS_ACCESS_KEY_ID" ] && [ -n "$home" ]; then
+        [ -f "$home/.aws/credentials" ] && export AWS_SHARED_CREDENTIALS_FILE="$home/.aws/credentials"
+        [ -f "$home/.aws/config" ] && export AWS_CONFIG_FILE="$home/.aws/config"
+      fi
+      set --
+      [ -n "$region" ] && set -- "$@" --region "$region"
+      [ -n "$endpoint" ] && set -- "$@" --endpoint-url "$endpoint"
+      set -- "$@" s3 sync "$source" "$destination" --no-progress
+      [ "$remove_extra" = true ] && set -- "$@" --delete
+      # Only: leave everything out, then take what matches. Except: leave that out.
+      [ -n "$only" ] && set -- "$@" --exclude '*' --include "$only"
+      [ -n "$except" ] && set -- "$@" --exclude "$except"
+      [ "$dry_run" = true ] && set -- "$@" --dryrun
+      # From the top folder, so the paths aws prints read like the ones you gave.
+      cd /
+      aws "$@" || exit 1
+      if [ "$dry_run" = true ]; then echo "Dry run: nothing was changed."; else echo "In sync."; fi
+timeout_seconds: 3600

@@ -1,0 +1,48 @@
+opskills: runbook/v1
+slug: ansible-local-playbook
+name: Run an Ansible playbook on the host itself
+description: >-
+  Takes a playbook as a file when the run starts and runs it on each host with the
+  Ansible installed there, against that host alone (a local connection, no SSH). The
+  playbook's plays name "hosts: localhost" or "hosts: all". It can run as a check
+  that changes nothing and shows the differences. Needs ansible-playbook on the host.
+  To run Ansible from one place for many hosts, use the Ansible plugin instead.
+tags:
+  - ansible
+  - configuration
+inputs:
+  - name: playbook
+    label: Playbook
+    description: A .yml file
+    type: file
+    required: true
+  - name: variables
+    label: Extra variables
+    description: Like version=2.8.1 env=prod, or JSON
+  - name: check
+    label: Only check, and show the differences
+    type: boolean
+    default: "false"
+steps:
+  - name: Run the playbook
+    run: |
+      playbook={{ inputs.playbook }}
+      variables={{ inputs.variables }}
+      check={{ inputs.check }}
+      if ! command -v ansible-playbook > /dev/null 2>&1; then
+        echo "This host has no ansible-playbook."
+        exit 2
+      fi
+      export ANSIBLE_NOCOLOR=1 ANSIBLE_FORCE_COLOR=0 ANSIBLE_HOST_KEY_CHECKING=False
+      export ANSIBLE_LOCALHOST_WARNING=False ANSIBLE_INVENTORY_UNPARSED_WARNING=False
+      set -- --inventory localhost, --connection local
+      [ -n "$variables" ] && set -- "$@" --extra-vars "$variables"
+      [ "$check" = true ] && set -- "$@" --check --diff
+      ansible-playbook "$@" "$playbook"
+    output:
+      highlight:
+        - pattern: "failed=[1-9]\\d*|unreachable=[1-9]\\d*|FAILED!"
+          color: red
+        - pattern: "changed=[1-9]\\d*"
+          color: amber
+timeout_seconds: 3600

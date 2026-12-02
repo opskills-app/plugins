@@ -1,0 +1,72 @@
+opskills: runbook/v1
+slug: wait-for-file
+name: Wait for a file
+description: >-
+  Waits on each host until a file or a folder is there, and, if you ask for it, until
+  the file contains a text or has reached a size. Looks again every few seconds and
+  gives up after a number of tries. For a step that has to wait for another program
+  to finish its work.
+tags:
+  - files
+  - wait
+inputs:
+  - name: path
+    label: File or folder
+    description: What to wait for, like /var/run/app/ready
+    required: true
+  - name: text
+    label: Until it contains
+    description: A regular expression as grep -E reads it; leave empty to wait for the file only
+  - name: size
+    label: Until it has (bytes)
+    description: The least size; leave empty for any size
+    type: number
+  - name: tries
+    label: Tries
+    type: number
+    default: "30"
+  - name: interval
+    label: Seconds between tries
+    type: number
+    default: "10"
+steps:
+  - name: Wait
+    run: |
+      path={{ inputs.path }}
+      text={{ inputs.text }}
+      size={{ inputs.size }}
+      tries={{ inputs.tries }}
+      interval={{ inputs.interval }}
+      for n in "$size" "$tries" "$interval"; do
+        case "$n" in
+          *[!0-9]*) echo "Size, tries and seconds must be whole numbers."; exit 2 ;;
+        esac
+      done
+      [ -n "$tries" ] && [ "$tries" -ge 1 ] || tries=1
+      [ -n "$interval" ] || interval=10
+      why="isn't there"
+      ready() {
+        if [ ! -e "$path" ]; then why="isn't there"; return 1; fi
+        if [ -n "$size" ] && [ -f "$path" ]; then
+          has=$(wc -c < "$path" | tr -d ' ')
+          if [ "$has" -lt "$size" ]; then why="has $has of $size bytes"; return 1; fi
+        fi
+        if [ -n "$text" ] && [ -f "$path" ]; then
+          if ! grep -q -E -e "$text" -- "$path"; then why="doesn't contain the text yet"; return 1; fi
+        fi
+        return 0
+      }
+      i=1
+      while [ "$i" -le "$tries" ]; do
+        if ready; then
+          echo "$path is ready (try $i of $tries):"
+          ls -ld -- "$path"
+          exit 0
+        fi
+        echo "Try $i of $tries: $path $why."
+        [ "$i" -lt "$tries" ] && sleep "$interval"
+        i=$((i + 1))
+      done
+      echo "Gave up after $tries tries: $path $why."
+      exit 1
+timeout_seconds: 3600

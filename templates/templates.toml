@@ -1,0 +1,46 @@
+# The runbook templates OpSkills offers under New runbook > Start from a template.
+# Each template is a runbook file, templates/<category>/<slug>.yaml.
+
+version = "0.1.0"
+# The oldest OpSkills that reads every template here.
+min_opskills = "0.38.0"
+
+[[category]]
+id = "files"
+title = "Files"
+description = "Check, rotate, empty and clean up files on your hosts."
+
+[[category]]
+id = "linux"
+title = "Linux hosts"
+description = "Disk space, services, packages, updates and other everyday checks."
+
+[[category]]
+id = "network"
+title = "Network"
+description = "Wait until a port or a URL answers, as seen from each host."
+
+[[category]]
+id = "certificates"
+title = "Certificates"
+description = "See when certificates expire, read what one holds, and put a new one in place."
+
+[[category]]
+id = "java-keystores"
+title = "Java keystores"
+description = "List, check, change and create keystores with the JDK's keytool."
+
+[[category]]
+id = "aws-s3"
+title = "Amazon S3"
+description = "List, copy, sync and delete objects with the aws program on a host."
+
+[[category]]
+id = "puppet"
+title = "Puppet"
+description = "Apply a manifest on each host."
+
+[[category]]
+id = "ansible"
+title = "Ansible"
+description = "Run a playbook on the host itself, with the Ansible that is installed there."

@@ -1,0 +1,55 @@
+opskills: runbook/v1
+slug: file-contains
+name: Check that a file contains a text
+description: >-
+  Looks for a text or a pattern in a file on each host and shows the lines that match.
+  A host fails when the file doesn't have it, or when it does, if you turn the check
+  around. Good for checking a setting across many hosts.
+tags:
+  - files
+  - checks
+inputs:
+  - name: path
+    label: File
+    description: The file to look in, like /etc/ssh/sshd_config
+    required: true
+  - name: pattern
+    label: Text or pattern
+    description: A regular expression as grep -E reads it, like ^PermitRootLogin no
+    required: true
+  - name: expect
+    label: The file should
+    type: choice
+    choices:
+      - contain it
+      - not contain it
+    default: contain it
+steps:
+  - name: Look in the file
+    run: |
+      file={{ inputs.path }}
+      pattern={{ inputs.pattern }}
+      expect={{ inputs.expect }}
+      if [ ! -f "$file" ]; then
+        echo "There is no file $file on this host."
+        exit 2
+      fi
+      if [ ! -r "$file" ]; then
+        echo "$file can't be read by $(id -un)."
+        exit 2
+      fi
+      found=$(grep -n -E -e "$pattern" -- "$file")
+      result=$?
+      if [ "$result" -gt 1 ]; then
+        echo "grep couldn't use that pattern. Is it a valid regular expression?"
+        exit 2
+      fi
+      if [ "$result" -eq 0 ]; then
+        echo "$file has it, on $(printf '%s\n' "$found" | wc -l | tr -d ' ') line(s):"
+        printf '%s\n' "$found" | head -n 20
+        [ "$expect" = "contain it" ] || exit 1
+      else
+        echo "$file doesn't have it."
+        [ "$expect" = "not contain it" ] || exit 1
+      fi
+timeout_seconds: 60

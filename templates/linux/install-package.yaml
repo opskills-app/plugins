@@ -1,0 +1,75 @@
+opskills: runbook/v1
+slug: install-package
+name: Install a package
+description: >-
+  Installs one or more packages with the host's own package manager: apt, dnf, yum,
+  zypper or apk, whichever is there. Asks nothing while it runs, and says which
+  version ended up installed. A package that is already there is left as it is,
+  unless you ask for the newest.
+tags:
+  - packages
+inputs:
+  - name: packages
+    label: Packages
+    description: One or more names with spaces between, like curl jq
+    required: true
+    pattern: '[A-Za-z0-9+_.:= -]+'
+  - name: newest
+    label: Upgrade to the newest version if already installed
+    type: boolean
+    default: "false"
+steps:
+  - name: Install
+    run: |
+      packages={{ inputs.packages }}
+      newest={{ inputs.newest }}
+      if [ "$(id -u)" != 0 ]; then
+        echo "Installing packages takes root; these steps run as $(id -un) here."
+        exit 2
+      fi
+      # The names are split on spaces on purpose.
+      set -f
+      if command -v apt-get > /dev/null 2>&1; then
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -q || echo "The package lists couldn't be refreshed; trying with the ones here."
+        if [ "$newest" = true ]; then
+          apt-get install -y -q $packages
+        else
+          apt-get install -y -q --no-upgrade $packages
+        fi
+        result=$?
+        [ "$result" -eq 0 ] && dpkg-query -W -f='${Package} ${Version} is installed.\n' $packages 2>/dev/null
+      elif command -v dnf > /dev/null 2>&1; then
+        if [ "$newest" = true ]; then dnf -y -q upgrade $packages 2>/dev/null; fi
+        dnf -y -q install $packages
+        result=$?
+        [ "$result" -eq 0 ] && rpm -q --queryformat '%{NAME} %{VERSION}-%{RELEASE} is installed.\n' $packages
+      elif command -v yum > /dev/null 2>&1; then
+        if [ "$newest" = true ]; then yum -y -q update $packages 2>/dev/null; fi
+        yum -y -q install $packages
+        result=$?
+        [ "$result" -eq 0 ] && rpm -q --queryformat '%{NAME} %{VERSION}-%{RELEASE} is installed.\n' $packages
+      elif command -v zypper > /dev/null 2>&1; then
+        zypper --non-interactive --quiet install $packages
+        result=$?
+        [ "$result" -eq 0 ] && rpm -q --queryformat '%{NAME} %{VERSION}-%{RELEASE} is installed.\n' $packages
+      elif command -v apk > /dev/null 2>&1; then
+        if [ "$newest" = true ]; then apk add --no-progress --upgrade $packages; else apk add --no-progress $packages; fi
+        result=$?
+        if [ "$result" -eq 0 ]; then
+          for p in $packages; do
+            apk list --installed "$p" 2> /dev/null | sed -n 's/ .*/ is installed./p'
+          done
+        fi
+      else
+        echo "This host has none of apt-get, dnf, yum, zypper or apk."
+        exit 2
+      fi
+      if [ "$result" -ne 0 ]; then
+        echo "The package manager ended with code $result."
+        exit 1
+      fi
+    output:
+      quiet: matching
+      quiet_pattern: "^(Hit:|Get:|Ign:|Fetched |Reading |Building |Selecting |Preparing |Unpacking |Setting up |Processing |fetch http|\\([0-9]+/[0-9]+\\) )"
+timeout_seconds: 1800

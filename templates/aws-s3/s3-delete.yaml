@@ -1,0 +1,75 @@
+opskills: runbook/v1
+slug: s3-delete
+name: Delete objects in an S3 bucket
+description: >-
+  Deletes one object, or everything under a prefix, with names narrowed by a pattern if
+  you like. It starts as a dry run that lists what would go; turn the dry run off to
+  delete. On a bucket without versioning, what is deleted is gone. Needs the aws program
+  (the AWS CLI) on the host, which uses the host's own credentials: an instance role, or
+  the keys in the .aws folder of the user the steps run as. To use keys from the vault,
+  add AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY there and tick them under Secrets.
+tags:
+  - aws
+  - s3
+  - cleanup
+inputs:
+  - name: location
+    label: Object or prefix
+    description: Like s3://acme-backups/db/2025/
+    required: true
+    pattern: 's3://[^/\s]+/\S+'
+  - name: everything
+    label: Everything under it
+    type: boolean
+    default: "false"
+  - name: only
+    label: Only names like
+    description: A pattern like *.log; leave empty for everything
+  - name: except
+    label: Except names like
+    description: A pattern like *.tmp
+  - name: dry_run
+    label: Dry run
+    description: Only list what would be deleted
+    type: boolean
+    default: "true"
+  - name: region
+    label: Region
+    description: Like eu-west-1; leave empty for the host's default
+    pattern: '[a-z0-9-]+'
+  - name: endpoint
+    label: Endpoint URL
+    description: For S3-compatible storage, like https://minio.acme.example; leave empty for AWS
+    pattern: 'https?://\S+'
+steps:
+  - name: Delete
+    run: |
+      location={{ inputs.location }}
+      everything={{ inputs.everything }}
+      only={{ inputs.only }}
+      except={{ inputs.except }}
+      dry_run={{ inputs.dry_run }}
+      region={{ inputs.region }}
+      endpoint={{ inputs.endpoint }}
+      if ! command -v aws > /dev/null 2>&1; then
+        echo "This host has no aws program (the AWS CLI), which this runbook works with."
+        exit 2
+      fi
+      # Steps have a home folder of their own; the aws settings are in the user's real one.
+      home=$(awk -F: -v uid="$(id -u)" '$3 == uid { print $6 }' /etc/passwd 2> /dev/null)
+      if [ -z "$AWS_ACCESS_KEY_ID" ] && [ -n "$home" ]; then
+        [ -f "$home/.aws/credentials" ] && export AWS_SHARED_CREDENTIALS_FILE="$home/.aws/credentials"
+        [ -f "$home/.aws/config" ] && export AWS_CONFIG_FILE="$home/.aws/config"
+      fi
+      set --
+      [ -n "$region" ] && set -- "$@" --region "$region"
+      [ -n "$endpoint" ] && set -- "$@" --endpoint-url "$endpoint"
+      set -- "$@" s3 rm "$location"
+      [ "$everything" = true ] && set -- "$@" --recursive
+      # Only: leave everything out, then take what matches. Except: leave that out.
+      [ -n "$only" ] && set -- "$@" --exclude '*' --include "$only"
+      [ -n "$except" ] && set -- "$@" --exclude "$except"
+      [ "$dry_run" = true ] && set -- "$@" --dryrun
+      aws "$@" || exit 1
+      if [ "$dry_run" = true ]; then echo "Dry run: nothing was deleted."; else echo "Deleted."; fi
+timeout_seconds: 3600

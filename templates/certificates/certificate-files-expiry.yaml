@@ -1,0 +1,76 @@
+opskills: runbook/v1
+slug: certificate-files-expiry
+name: Check when certificate files expire
+description: >-
+  Reads a certificate file on each host, or every .pem, .crt and .cer file in a
+  folder, and shows as a table who each one is for and when it ends. A host fails
+  when one has expired or expires within a number of days. Needs openssl on the host.
+tags:
+  - certificates
+  - checks
+inputs:
+  - name: path
+    label: File or folder
+    description: A certificate in PEM form, or a folder of them, like /etc/ssl/site
+    required: true
+  - name: days
+    label: Fail when one expires within (days)
+    type: number
+    default: "30"
+steps:
+  - name: Read the certificates
+    run: |
+      path={{ inputs.path }}
+      days={{ inputs.days }}
+      case "$days" in
+        ''|*[!0-9]*) echo "Days must be a whole number."; exit 2 ;;
+      esac
+      if ! command -v openssl > /dev/null 2>&1; then
+        echo "This host has no openssl, which this runbook reads certificates with."
+        exit 2
+      fi
+      list=$(mktemp)
+      if [ -f "$path" ]; then
+        printf '%s\n' "$path" > "$list"
+      elif [ -d "$path" ]; then
+        find "$path" -maxdepth 1 -type f \( -name '*.pem' -o -name '*.crt' -o -name '*.cer' \) | sort > "$list"
+      else
+        echo "There is no file or folder $path on this host."
+        rm -f "$list"
+        exit 2
+      fi
+      bad=0
+      read=0
+      echo "::view csv"
+      echo "file,subject,expires,verdict"
+      while IFS= read -r f; do
+        # A file that holds no certificate (a key, say) is passed over.
+        end=$(openssl x509 -noout -enddate -in "$f" 2> /dev/null | cut -d= -f2)
+        [ -n "$end" ] || continue
+        read=$((read + 1))
+        subject=$(openssl x509 -noout -subject -in "$f" | sed 's/^subject= *//; s/"/""/g')
+        if ! openssl x509 -noout -checkend 0 -in "$f" > /dev/null; then
+          verdict=EXPIRED; bad=$((bad + 1))
+        elif ! openssl x509 -noout -checkend "$((days * 86400))" -in "$f" > /dev/null; then
+          verdict="EXPIRES within $days days"; bad=$((bad + 1))
+        else
+          verdict=fine
+        fi
+        printf '%s,"%s",%s,%s\n' "$f" "$subject" "$end" "$verdict"
+      done < "$list"
+      echo "::endview"
+      rm -f "$list"
+      if [ "$read" -eq 0 ]; then
+        echo "No certificate was found at $path."
+        exit 1
+      fi
+      if [ "$bad" -gt 0 ]; then
+        echo "$bad of $read certificate(s) expired or about to."
+        exit 1
+      fi
+      echo "All $read certificate(s) are fine for more than $days days."
+    output:
+      highlight:
+        - pattern: EXPIRED|EXPIRES within \d+ days
+          color: red
+timeout_seconds: 120

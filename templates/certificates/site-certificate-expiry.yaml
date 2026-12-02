@@ -1,0 +1,76 @@
+opskills: runbook/v1
+slug: site-certificate-expiry
+name: Check when a site's certificate expires
+description: >-
+  Connects to a TLS service from each host, reads the certificate it presents, and
+  fails when it has expired or expires within a number of days. Shows who it is for,
+  who issued it and when it ends. Run it on a schedule with a notification on failure
+  to hear about a certificate in time. Needs openssl on the host.
+tags:
+  - certificates
+  - checks
+inputs:
+  - name: host
+    label: Host
+    description: The site's name, like shop.acme.example
+    required: true
+    pattern: '[A-Za-z0-9.:_-]+'
+  - name: port
+    label: Port
+    type: number
+    default: "443"
+  - name: days
+    label: Fail when it expires within (days)
+    type: number
+    default: "30"
+steps:
+  - name: Read the certificate
+    run: |
+      host={{ inputs.host }}
+      port={{ inputs.port }}
+      days={{ inputs.days }}
+      for n in "$port" "$days"; do
+        case "$n" in
+          ''|*[!0-9]*) echo "Port and days must be whole numbers."; exit 2 ;;
+        esac
+      done
+      if ! command -v openssl > /dev/null 2>&1; then
+        echo "This host has no openssl, which this runbook reads certificates with."
+        exit 2
+      fi
+      cert=$(mktemp)
+      if command -v timeout > /dev/null 2>&1; then
+        timeout 20 openssl s_client -connect "$host:$port" -servername "$host" < /dev/null 2> /dev/null | openssl x509 > "$cert" 2> /dev/null
+      else
+        openssl s_client -connect "$host:$port" -servername "$host" < /dev/null 2> /dev/null | openssl x509 > "$cert" 2> /dev/null
+      fi
+      if [ ! -s "$cert" ]; then
+        echo "No certificate came back from $host:$port. Does it answer with TLS, from $(hostname)?"
+        rm -f "$cert"
+        exit 1
+      fi
+      end=$(openssl x509 -noout -enddate -in "$cert" | cut -d= -f2)
+      seconds=$(date -d "$end" +%s 2> /dev/null || date -D '%b %d %H:%M:%S %Y GMT' -d "$end" +%s 2> /dev/null)
+      echo "site=$host:$port"
+      echo "subject=$(openssl x509 -noout -subject -in "$cert" | sed 's/^subject= *//')"
+      echo "issuer=$(openssl x509 -noout -issuer -in "$cert" | sed 's/^issuer= *//')"
+      echo "expires=$end"
+      [ -n "$seconds" ] && echo "days left=$(( (seconds - $(date +%s)) / 86400 ))"
+      if ! openssl x509 -noout -checkend 0 -in "$cert" > /dev/null; then
+        echo "verdict=EXPIRED"
+        rm -f "$cert"
+        exit 1
+      fi
+      if ! openssl x509 -noout -checkend "$((days * 86400))" -in "$cert" > /dev/null; then
+        echo "verdict=EXPIRES within $days days"
+        rm -f "$cert"
+        exit 1
+      fi
+      echo "verdict=fine for more than $days days"
+      rm -f "$cert"
+    output:
+      view: keyvalue
+      highlight:
+        - pattern: EXPIRED|EXPIRES
+          color: red
+timeout_seconds: 120

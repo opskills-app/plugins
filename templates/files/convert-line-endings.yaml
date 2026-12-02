@@ -1,0 +1,61 @@
+opskills: runbook/v1
+slug: convert-line-endings
+name: Convert Windows line endings
+description: >-
+  Turns Windows line endings (CR LF) into Unix ones (LF) in a text file, or in the
+  files of a folder whose names match a pattern, subfolders included. Only files that
+  have such endings are touched, and each one is named. Don't point it at binary
+  files.
+tags:
+  - files
+inputs:
+  - name: path
+    label: File or folder
+    description: A text file, or a folder of them, like /opt/app/scripts
+    required: true
+  - name: names
+    label: File names in a folder
+    description: A pattern like *.sh, used when the path is a folder
+    default: "*"
+steps:
+  - name: Convert
+    run: |
+      path={{ inputs.path }}
+      names={{ inputs.names }}
+      cr=$(printf '\r')
+      [ -n "$names" ] || names='*'
+      convert() {
+        if grep -q "$cr\$" -- "$1"; then
+          if sed -i "s/$cr\$//" -- "$1"; then
+            echo "Converted $1"
+          else
+            echo "Couldn't change $1"
+            return 1
+          fi
+        fi
+      }
+      if [ -f "$path" ]; then
+        if grep -q "$cr\$" -- "$path"; then
+          convert "$path" || exit 1
+        else
+          echo "$path has no Windows line endings."
+        fi
+      elif [ -d "$path" ]; then
+        list=$(mktemp)
+        find "$path" -type f -name "$names" > "$list"
+        changed=0
+        failed=0
+        while IFS= read -r f; do
+          if grep -q "$cr\$" -- "$f"; then
+            if convert "$f"; then changed=$((changed + 1)); else failed=$((failed + 1)); fi
+          fi
+        done < "$list"
+        total=$(wc -l < "$list" | tr -d ' ')
+        rm -f "$list"
+        echo "Looked at $total file(s) under $path, converted $changed."
+        [ "$failed" -eq 0 ] || exit 1
+      else
+        echo "There is no file or folder $path on this host."
+        exit 2
+      fi
+timeout_seconds: 600
