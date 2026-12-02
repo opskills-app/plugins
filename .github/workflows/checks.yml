@@ -58,6 +58,13 @@ jobs:
           cargo build --locked -p opskills-ec2
           ec2/tests/moto.sh target/debug/opskills-ec2
 
+      # The Google Cloud plugin against a stand-in for Google that checks the signature
+      # of the service account's sign-in.
+      - name: GCP against a stand-in
+        run: |
+          cargo build --locked -p opskills-gcp
+          gcp/tests/local.sh target/debug/opskills-gcp
+
       - name: Python files
         run: python3 -m py_compile scripts/*.py */files/*/*.py */tests/*.py
 

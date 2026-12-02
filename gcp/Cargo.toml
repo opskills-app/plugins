@@ -1,0 +1,15 @@
+[package]
+name = "opskills-gcp"
+version = "0.1.0"
+description = "OpSkills inventory plugin: Google Compute Engine instances as hosts"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+ring = "0.17.14"
+rustls-pki-types = "1.16.0"
+serde_json = "1.0.154"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
