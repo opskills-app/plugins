@@ -1,0 +1,1116 @@
+# OpSkills plugin manifest. OpSkills shows each step's and the source's settings as a form
+# and passes each one to the plugin as OPSKILLS_CONFIG_<KEY>.
+#
+# Every step and the source end with the same settings, which say which cluster:
+# SERVER, TOKEN, CA, KUBECONFIG, CONTEXT (and NAMESPACE where a namespace matters). A
+# test in src/steps.rs keeps them the same.
+name = "kubernetes"
+title = "Kubernetes"
+version = "0.1.0"
+description = "Apply manifests, roll out, restart and scale workloads, run jobs and commands in pods, and drain nodes as runbook steps; and list a cluster's nodes as hosts. Talks to the cluster's API itself: no kubectl needed."
+executable = "opskills-kubernetes"
+min_opskills = "0.33.0"
+license = "Apache-2.0"
+homepage = "https://github.com/opskills-app/plugins/tree/main/kubernetes"
+# Server environment variables the plugin may receive: where a pod finds its own cluster,
+# and what a kubeconfig's sign-in program for a cloud cluster reads.
+env = ["KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "AWS_*", "AZURE_*", "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_*"]
+
+
+[[provides]]
+type = "step"
+name = "apply"
+title = "Apply a manifest"
+description = "Creates or updates the objects of a manifest (server-side apply), says for each whether it was created, changed or already as wanted, and waits until what it applied is ready."
+scope = "host"
+args = ["step", "apply"]
+
+[[provides.settings]]
+key = "MANIFEST"
+label = "Manifest"
+type = "block"
+help = "YAML, one or several objects separated by ---. It can use the runbook's values, like image: registry.acme.example/shop:{{ inputs.version }}."
+
+[[provides.settings]]
+key = "FILE"
+label = "Manifest file"
+type = "text"
+help = "In place of the text: a file where the plugin runs, for example a file input of the runbook as {{ inputs.manifest }}."
+
+[[provides.settings]]
+key = "WAIT"
+label = "Wait until it is ready"
+type = "boolean"
+default = "true"
+help = "Wait until the deployments, stateful sets, daemon sets, jobs and pods it applied are ready, and fail the step when they don't get there."
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "300"
+
+[[provides.settings]]
+key = "DRY_RUN"
+label = "Dry run"
+type = "boolean"
+help = "Let the cluster check the manifest and say what would change. Nothing is changed."
+
+[[provides.settings]]
+key = "FORCE"
+label = "Take over fields other tools set"
+type = "boolean"
+default = "true"
+help = "When a field the manifest sets was last set by another tool (kubectl, a controller), set it anyway. Off: the step fails and names the fields."
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "delete"
+title = "Delete objects"
+description = "Deletes objects by kind and name, by label selector, or the ones a manifest names, and waits until they are gone."
+scope = "host"
+args = ["step", "delete"]
+
+[[provides.settings]]
+key = "KIND"
+label = "Kind"
+type = "text"
+help = "Like deployment, job, configmap, or a kind of your own like certificates.cert-manager.io."
+
+[[provides.settings]]
+key = "NAME"
+label = "Name"
+type = "list"
+help = "One name, or several separated by commas."
+
+[[provides.settings]]
+key = "SELECTOR"
+label = "Label selector"
+type = "text"
+help = "In place of a name: every object of the kind with these labels, like app=web."
+
+[[provides.settings]]
+key = "MANIFEST"
+label = "Manifest"
+type = "block"
+help = "In place of a kind: delete what this manifest names."
+
+[[provides.settings]]
+key = "FILE"
+label = "Manifest file"
+type = "text"
+help = "Or a manifest file where the plugin runs."
+
+[[provides.settings]]
+key = "IGNORE_MISSING"
+label = "Fine when it is already gone"
+type = "boolean"
+default = "true"
+help = "Off: the step fails when an object isn't there."
+
+[[provides.settings]]
+key = "WAIT"
+label = "Wait until it is gone"
+type = "boolean"
+default = "true"
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "300"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "wait"
+title = "Wait for objects"
+description = "Waits until a workload's rollout is done, a job is complete, a pod is ready, an object has a condition, or is gone. Fails when that doesn't happen in time."
+scope = "host"
+args = ["step", "wait"]
+
+[[provides.settings]]
+key = "KIND"
+label = "Kind"
+type = "text"
+required = true
+help = "Like deployment, statefulset, daemonset, job or pod."
+
+[[provides.settings]]
+key = "NAME"
+label = "Name"
+type = "list"
+help = "One name, or several separated by commas."
+
+[[provides.settings]]
+key = "SELECTOR"
+label = "Label selector"
+type = "text"
+help = "In place of a name: every object of the kind with these labels."
+
+[[provides.settings]]
+key = "FOR"
+label = "Wait for"
+type = "text"
+default = "ready"
+help = "ready (a rollout that is done, a complete job, a ready pod), deleted, or the name of a condition like Available or Established."
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "300"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "restart"
+title = "Restart a workload"
+description = "Replaces the pods of a deployment, stateful set or daemon set the way its update strategy says, and waits until the new ones are ready."
+scope = "host"
+args = ["step", "restart"]
+
+[[provides.settings]]
+key = "KIND"
+label = "Kind"
+type = "choice"
+default = "deployment"
+choices = ["deployment", "statefulset", "daemonset"]
+
+[[provides.settings]]
+key = "NAME"
+label = "Name"
+type = "text"
+required = true
+
+[[provides.settings]]
+key = "WAIT"
+label = "Wait until it is done"
+type = "boolean"
+default = "true"
+help = "Wait until the pods are replaced and ready, and fail the step when they don't get there."
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "300"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "scale"
+title = "Scale a workload"
+description = "Sets the number of replicas of a deployment or stateful set, and waits until that many are ready. Hands the earlier number on as previous_replicas."
+scope = "host"
+args = ["step", "scale"]
+
+[[provides.settings]]
+key = "KIND"
+label = "Kind"
+type = "choice"
+default = "deployment"
+choices = ["deployment", "statefulset"]
+
+[[provides.settings]]
+key = "NAME"
+label = "Name"
+type = "text"
+required = true
+
+[[provides.settings]]
+key = "REPLICAS"
+label = "Replicas"
+type = "number"
+required = true
+
+[[provides.settings]]
+key = "WAIT"
+label = "Wait until it is done"
+type = "boolean"
+default = "true"
+help = "Wait until the pods are replaced and ready, and fail the step when they don't get there."
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "300"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "set-image"
+title = "Set a container's image"
+description = "Changes the image of one container of a deployment, stateful set or daemon set, and waits for the rollout. Hands the earlier image on as previous_image."
+scope = "host"
+args = ["step", "set-image"]
+
+[[provides.settings]]
+key = "KIND"
+label = "Kind"
+type = "choice"
+default = "deployment"
+choices = ["deployment", "statefulset", "daemonset"]
+
+[[provides.settings]]
+key = "NAME"
+label = "Name"
+type = "text"
+required = true
+
+[[provides.settings]]
+key = "CONTAINER"
+label = "Container"
+type = "text"
+help = "Left empty when the workload has one container."
+
+[[provides.settings]]
+key = "IMAGE"
+label = "Image"
+type = "text"
+required = true
+help = "Like registry.acme.example/shop:{{ inputs.version }}."
+
+[[provides.settings]]
+key = "WAIT"
+label = "Wait until it is done"
+type = "boolean"
+default = "true"
+help = "Wait until the pods are replaced and ready, and fail the step when they don't get there."
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "300"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "rollback"
+title = "Roll a deployment back"
+description = "Takes a deployment back to the revision before the current one, or to a given revision, and waits for the rollout."
+scope = "host"
+args = ["step", "rollback"]
+
+[[provides.settings]]
+key = "NAME"
+label = "Deployment"
+type = "text"
+required = true
+
+[[provides.settings]]
+key = "REVISION"
+label = "Revision"
+type = "number"
+help = "Left empty: the one before the current."
+
+[[provides.settings]]
+key = "WAIT"
+label = "Wait until it is done"
+type = "boolean"
+default = "true"
+help = "Wait until the pods are replaced and ready, and fail the step when they don't get there."
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "300"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "logs"
+title = "Show pods' logs"
+description = "Prints the last lines of the logs of a pod, of a workload's pods, or of the pods a label selector matches."
+scope = "host"
+args = ["step", "logs"]
+
+[[provides.settings]]
+key = "TARGET"
+label = "Pod or workload"
+type = "text"
+help = "A pod's name, or a workload whose pods are meant, like deployment/web, statefulset/db or job/migrate."
+
+[[provides.settings]]
+key = "SELECTOR"
+label = "Label selector"
+type = "text"
+help = "In place of a name: the pods with these labels, like app=web."
+
+[[provides.settings]]
+key = "CONTAINER"
+label = "Container"
+type = "text"
+help = "Left empty: the pod's main container."
+
+[[provides.settings]]
+key = "TAIL"
+label = "Last lines"
+type = "number"
+default = "100"
+help = "For each container."
+
+[[provides.settings]]
+key = "SINCE_SECONDS"
+label = "Only the last (seconds)"
+type = "number"
+help = "Only lines newer than this many seconds."
+
+[[provides.settings]]
+key = "PREVIOUS"
+label = "Of the container before the restart"
+type = "boolean"
+help = "The log of the container's earlier run, to see why it crashed."
+
+[[provides.settings]]
+key = "TIMESTAMPS"
+label = "With times"
+type = "boolean"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "exec"
+title = "Run a command in a pod"
+description = "Runs a shell command in a pod's container and shows what it prints. The step fails when the command does."
+scope = "host"
+args = ["step", "exec"]
+
+[[provides.settings]]
+key = "TARGET"
+label = "Pod or workload"
+type = "text"
+help = "A pod's name, or a workload whose pods are meant, like deployment/web, statefulset/db or job/migrate."
+
+[[provides.settings]]
+key = "SELECTOR"
+label = "Label selector"
+type = "text"
+help = "In place of a name: the pods with these labels, like app=web."
+
+[[provides.settings]]
+key = "CONTAINER"
+label = "Container"
+type = "text"
+help = "Left empty: the pod's main container."
+
+[[provides.settings]]
+key = "COMMAND"
+label = "Command"
+type = "block"
+required = true
+help = "Run with the shell below, like a step's command on a host. It can use the runbook's values."
+
+[[provides.settings]]
+key = "SHELL"
+label = "Shell"
+type = "text"
+default = "/bin/sh"
+help = "The shell in the container's image."
+
+[[provides.settings]]
+key = "EVERY"
+label = "In every matching pod"
+type = "boolean"
+help = "Off: in one pod, the first that is ready."
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "job"
+title = "Run a job"
+description = "Starts a Job from a manifest, or the job of a CronJob right now, waits until it is done, shows its pods' logs, and fails when the job fails."
+scope = "host"
+args = ["step", "job"]
+
+[[provides.settings]]
+key = "MANIFEST"
+label = "Job manifest"
+type = "block"
+help = "One Job, as YAML. It can use the runbook's values."
+
+[[provides.settings]]
+key = "FILE"
+label = "Manifest file"
+type = "text"
+help = "Or a file with the Job where the plugin runs."
+
+[[provides.settings]]
+key = "CRONJOB"
+label = "Or run this CronJob now"
+type = "text"
+help = "The name of a CronJob: its job is started once, now."
+
+[[provides.settings]]
+key = "REPLACE"
+label = "Replace an earlier job of the same name"
+type = "boolean"
+default = "true"
+help = "A job's name can be used once. On: an earlier job of this name is deleted first."
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "600"
+
+[[provides.settings]]
+key = "LOGS"
+label = "Show its pods' logs"
+type = "boolean"
+default = "true"
+
+[[provides.settings]]
+key = "DELETE_AFTER"
+label = "Delete the job when it succeeded"
+type = "boolean"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "get"
+title = "List objects"
+description = "Shows objects of a kind as a table on the run's page, with the columns the cluster itself gives, or as JSON or YAML. Hands the number found on as count."
+scope = "host"
+args = ["step", "get"]
+
+[[provides.settings]]
+key = "KIND"
+label = "Kind"
+type = "text"
+required = true
+help = "Like pods, deployments, nodes, or a kind of your own like certificates.cert-manager.io."
+
+[[provides.settings]]
+key = "NAME"
+label = "Name"
+type = "list"
+help = "Left empty: every object of the kind."
+
+[[provides.settings]]
+key = "SELECTOR"
+label = "Label selector"
+type = "text"
+help = "Only objects with these labels, like app=web."
+
+[[provides.settings]]
+key = "ALL_NAMESPACES"
+label = "In every namespace"
+type = "boolean"
+
+[[provides.settings]]
+key = "OUTPUT"
+label = "Show as"
+type = "choice"
+default = "table"
+choices = ["table", "json", "yaml"]
+help = "JSON and YAML show whole objects. The values of Secrets are hidden."
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides.settings]]
+key = "NAMESPACE"
+label = "Namespace"
+type = "text"
+help = "The namespace for what doesn't name one. Left empty: the kubeconfig context's, or default."
+
+[[provides]]
+type = "step"
+name = "cordon"
+title = "Cordon a node"
+description = "Marks a node so that no new pods are placed on it. Pods that run there stay."
+scope = "host"
+args = ["step", "cordon"]
+
+[[provides.settings]]
+key = "NODE"
+label = "Node"
+type = "text"
+help = "Left empty: the node called like the run's host, {{ host.name }}."
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides]]
+type = "step"
+name = "uncordon"
+title = "Uncordon a node"
+description = "Lets pods be placed on a node again."
+scope = "host"
+args = ["step", "uncordon"]
+
+[[provides.settings]]
+key = "NODE"
+label = "Node"
+type = "text"
+help = "Left empty: the node called like the run's host, {{ host.name }}."
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides]]
+type = "step"
+name = "drain"
+title = "Drain a node"
+description = "Cordons a node and moves its pods away, keeping to disruption budgets, so the node can be patched or restarted. Daemon sets' pods stay."
+scope = "host"
+args = ["step", "drain"]
+
+[[provides.settings]]
+key = "NODE"
+label = "Node"
+type = "text"
+help = "Left empty: the node called like the run's host, {{ host.name }}."
+
+[[provides.settings]]
+key = "DELETE_EMPTYDIR"
+label = "Also pods with emptyDir data"
+type = "boolean"
+help = "Pods that keep data in an emptyDir volume lose it when they move. Off: the node isn't drained while such pods are on it."
+
+[[provides.settings]]
+key = "FORCE"
+label = "Also pods nothing would start again"
+type = "boolean"
+help = "Pods without a controller are gone for good once evicted. Off: the node isn't drained while such pods are on it."
+
+[[provides.settings]]
+key = "GRACE_SECONDS"
+label = "Grace period (seconds)"
+type = "number"
+help = "How long each pod gets to stop. Left empty: what the pod itself says."
+
+[[provides.settings]]
+key = "WAIT_SECONDS"
+label = "Wait at most (seconds)"
+type = "number"
+default = "300"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
+
+[[provides]]
+type = "inventory"
+name = "nodes"
+title = "Kubernetes nodes"
+description = "Lists the nodes of a cluster as hosts, with their labels and facts as attributes and their roles as tags."
+args = ["nodes"]
+
+[[provides.settings]]
+key = "SELECTOR"
+label = "Label selector"
+type = "text"
+help = "Only nodes with these labels, like pool=apps or node-role.kubernetes.io/control-plane."
+
+[[provides.settings]]
+key = "ADDRESS"
+label = "Connect to"
+type = "choice"
+default = "internal_ip"
+choices = ["internal_ip", "external_ip", "hostname"]
+help = "The address SSH connects to, for sources with SSH settings."
+
+[[provides.settings]]
+key = "LABEL_KEYS"
+label = "Labels that become OpSkills tags"
+type = "list"
+help = "Label keys whose values become tags, like pool, topology.kubernetes.io/zone."
+
+[[provides.settings]]
+key = "EXTRA_TAGS"
+label = "Tags for every node"
+type = "list"
+default = "kubernetes"
+
+[[provides.settings]]
+key = "SERVER"
+label = "Cluster address"
+type = "text"
+help = "The cluster's API address, like https://203.0.113.10:6443. Left empty: the kubeconfig file below, or the cluster OpSkills itself runs in."
+
+[[provides.settings]]
+key = "TOKEN"
+label = "Token"
+type = "secret"
+help = "The secret that holds a service account's token. The plugin's README shows how to make one."
+
+[[provides.settings]]
+key = "CA"
+label = "Cluster CA certificate"
+type = "block"
+help = "The certificate of the cluster's own CA, as PEM text (-----BEGIN CERTIFICATE-----) or as a kubeconfig file has it in certificate-authority-data. Left empty, the address needs a certificate from a public authority."
+
+[[provides.settings]]
+key = "KUBECONFIG"
+label = "Kubeconfig file"
+type = "text"
+help = "In place of an address and a token: a kubeconfig file where the plugin runs (the OpSkills server, unless the step runs it on a host), like /etc/opskills/kubeconfig."
+
+[[provides.settings]]
+key = "CONTEXT"
+label = "Context"
+type = "text"
+help = "The kubeconfig file's context to use. Left empty, its current one."
