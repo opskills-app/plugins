@@ -1,0 +1,102 @@
+# OpSkills plugin manifest. OpSkills shows these settings as a form and passes each
+# one to the plugin as OPSKILLS_CONFIG_<KEY>.
+name = "azure"
+title = "Microsoft Azure"
+version = "0.1.0"
+type = "inventory"
+description = "Lists Azure virtual machines as hosts, with machine facts and Azure tags as attributes."
+executable = "opskills-azure"
+min_opskills = "0.19.0"
+license = "Apache-2.0"
+homepage = "https://github.com/opskills-app/plugins/tree/main/azure"
+# Server environment variables the plugin may receive: where the server's own Azure
+# identity is.
+env = ["AZURE_*", "IDENTITY_ENDPOINT", "IDENTITY_HEADER"]
+
+[[settings]]
+key = "SUBSCRIPTIONS"
+label = "Subscriptions"
+type = "list"
+help = "Subscription names or IDs, like Acme production, Acme staging. Left empty: every subscription the account can read."
+
+[[settings]]
+key = "RESOURCE_GROUPS"
+label = "Resource groups"
+type = "list"
+help = "Only machines in these resource groups, like shop, shop-data. Left empty: all."
+
+[[settings]]
+key = "LOCATIONS"
+label = "Locations"
+type = "list"
+help = "Only machines there, like westeurope, eastus. Left empty: everywhere."
+
+[[settings]]
+key = "STATES"
+label = "Power states"
+type = "list"
+default = "running"
+help = "Only machines in these states, like running, deallocated (stopped and not billed), stopped, or all for every state."
+
+[[settings]]
+key = "TAGS"
+label = "Only with these Azure tags"
+type = "list"
+help = "Like env=prod, team. A name alone takes any value. A machine must have every one."
+
+[[settings]]
+key = "ADDRESS"
+label = "Connect to"
+type = "choice"
+choices = ["private_ip", "public_ip", "public_dns"]
+default = "private_ip"
+help = "The address SSH connects to, for sources with SSH settings."
+
+[[settings]]
+key = "TAG_KEYS"
+label = "Azure tags that become OpSkills tags"
+type = "list"
+help = "Azure tag names whose values become tags, like role, team."
+
+[[settings]]
+key = "EXTRA_TAGS"
+label = "Tags for every machine"
+type = "list"
+default = "azure"
+
+[[settings]]
+key = "TENANT"
+label = "Directory (tenant) ID"
+type = "text"
+help = "Of the app registration OpSkills signs in as. Leave the three sign-in settings empty to use the OpSkills server's own Azure identity: the managed identity of the VM, container app or AKS pod it runs on."
+
+[[settings]]
+key = "CLIENT_ID"
+label = "Application (client) ID"
+type = "text"
+help = "Of the app registration. Alone, without the other two: the client ID of a user-assigned managed identity of the OpSkills server."
+
+[[settings]]
+key = "CLIENT_SECRET"
+label = "Client secret"
+type = "secret"
+help = "The secret that holds the app registration's client secret: its value, not its ID."
+
+[[settings]]
+key = "CLOUD"
+label = "Cloud"
+type = "choice"
+choices = ["public", "usgovernment", "china"]
+default = "public"
+
+[[settings]]
+key = "ENDPOINT"
+label = "Resource Manager endpoint"
+type = "text"
+help = "Another Azure Resource Manager address, for a cloud that isn't in the list or testing. Leave empty for the cloud's own."
+
+[[settings]]
+key = "SIGN_IN_ENDPOINT"
+label = "Sign-in endpoint"
+type = "text"
+help = "Another Microsoft Entra sign-in address, with the endpoint above. Leave empty for the cloud's own."

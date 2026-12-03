@@ -8,6 +8,7 @@ its server, in its own folder here. Plugins and templates are licensed **Apache-
 | Plugin | Type | What it does |
 |---|---|---|
 | [`ansible`](ansible/) | Steps, inventory | Runs Ansible playbooks and modules on a runbook's hosts, through OpSkills' agents and SSH hosts; lists an Ansible inventory's hosts |
+| [`azure`](azure/) | Inventory | Lists Azure virtual machines as hosts, with machine facts and Azure tags as attributes |
 | [`ec2`](ec2/) | Inventory | Lists Amazon EC2 instances as hosts, with instance facts and AWS tags as attributes |
 | [`gcp`](gcp/) | Inventory | Lists Google Compute Engine instances as hosts, with instance facts and labels as attributes |
 | [`kubernetes`](kubernetes/) | Steps, inventory | Applies manifests, rolls out, runs jobs and commands in pods and drains nodes, talking to the cluster's API itself; lists a cluster's nodes as hosts |

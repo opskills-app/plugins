@@ -461,6 +461,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "opskills-azure"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "opskills-ec2"
 version = "0.1.1"
 dependencies = [
