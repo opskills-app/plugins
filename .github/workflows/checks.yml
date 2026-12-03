@@ -65,6 +65,13 @@ jobs:
           cargo build --locked -p opskills-gcp
           gcp/tests/local.sh target/debug/opskills-gcp
 
+      # The Azure plugin against a stand-in for Azure: Microsoft's sign-in, the identity
+      # services, and the Resource Manager's lists in pages.
+      - name: Azure against a stand-in
+        run: |
+          cargo build --locked -p opskills-azure
+          azure/tests/local.sh target/debug/opskills-azure
+
       - name: Python files
         run: python3 -m py_compile scripts/*.py */files/*/*.py */tests/*.py
 

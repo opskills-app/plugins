@@ -1,0 +1,12 @@
+[package]
+name = "opskills-azure"
+version = "0.1.0"
+description = "OpSkills inventory plugin: Azure virtual machines as hosts"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+serde_json = "1.0.154"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
