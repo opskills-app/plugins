@@ -61,8 +61,10 @@ fn run() -> Result<String, String> {
 
     let regions = if all { client.describe_regions(&creds, &home)? } else { regions };
     let mut filters = parse_filters(&setting("FILTERS").unwrap_or_default())?;
-    let states = list("STATES", "running");
-    if !states.is_empty() && !filters.iter().any(|(n, _)| n == "instance-state-name") {
+    // "all" is every state: OpSkills gives a cleared setting its default again, so empty
+    // can't say it.
+    let states: Vec<String> = list("STATES", "running").iter().map(|s| s.to_lowercase()).collect();
+    if !states.is_empty() && !states.iter().any(|s| s == "all") && !filters.iter().any(|(n, _)| n == "instance-state-name") {
         filters.push(("instance-state-name".into(), states));
     }
 

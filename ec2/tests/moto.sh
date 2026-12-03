@@ -29,3 +29,18 @@ assert web["attributes"]["environment"] == "prod" and web["attributes"]["ec2.sta
 assert web["ssh"]["user"] == "ubuntu" and web["ssh"]["address"] == web["attributes"]["ec2.private_ip"], web["ssh"]
 print("moto: ok,", names)
 PY
+
+# A stopped instance isn't listed unless every state is asked for.
+db=$(aws ec2 describe-instances --filters Name=tag:Name,Values=db-1 --query 'Reservations[0].Instances[0].InstanceId' --output text)
+aws ec2 stop-instances --instance-ids "$db" >/dev/null
+running=$(OPSKILLS_CONFIG_ENDPOINT="$moto" "$bin")
+every=$(OPSKILLS_CONFIG_ENDPOINT="$moto" OPSKILLS_CONFIG_STATES=All "$bin")
+python3 - "$running" "$every" <<'PY'
+import json, sys
+running, every = (json.loads(a)["hosts"] for a in sys.argv[1:3])
+assert not any(h["name"] == "db-1" for h in running), [h["name"] for h in running]
+db = next(h for h in every if h["name"] == "db-1")
+assert db["attributes"]["ec2.state"] == "stopped", db["attributes"]
+assert len(every) == len(running) + 1, (len(every), len(running))
+print("moto: ok, a stopped instance is listed with all")
+PY
