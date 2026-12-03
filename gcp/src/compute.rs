@@ -65,7 +65,8 @@ pub fn instance(project: &str, v: &Value) -> Instance {
         hostname: text(v, "/hostname"),
         network: last(&text(&nic, "/network")),
         subnetwork: last(&text(&nic, "/subnetwork")),
-        cpu_platform: text(v, "/cpuPlatform"),
+        // A stopped instance has "Unknown CPU Platform": nothing worth showing.
+        cpu_platform: Some(text(v, "/cpuPlatform")).filter(|p| !p.starts_with("Unknown")).unwrap_or_default(),
         created: text(v, "/creationTimestamp"),
         spot: model == "SPOT" || v.pointer("/scheduling/preemptible").and_then(Value::as_bool) == Some(true),
     }
@@ -84,7 +85,10 @@ fn encode(s: &str) -> String {
 /// Why Google refused, in its own words.
 fn refusal(project: &str, status: u16, doc: &Value) -> String {
     let said = doc.pointer("/error/message").and_then(Value::as_str).unwrap_or("").trim();
+    // Google goes on with a link to its console and advice to wait: the first sentence
+    // says what is wrong.
     let said = said.lines().next().unwrap_or("");
+    let said = said.split(" Enable it by visiting ").next().unwrap_or(said);
     match status {
         401 => format!("Google didn't accept the sign-in for the project {project} (401). {said}"),
         403 => format!("The project {project}: {said} The account OpSkills signs in with needs the role Compute Viewer (compute.instances.list) in the project, and the Compute Engine API must be on there."),
@@ -150,7 +154,8 @@ mod tests {
         assert_eq!((i.network.as_str(), i.subnetwork.as_str(), i.hostname.as_str(), i.spot), ("default", "apps", "web-1.acme.example", true));
         assert_eq!(i.labels["role"], "web");
         assert_eq!(i.network_tags, ["http-server", "ssh"]);
-        let bare = instance("p", &json!({"name": "x", "id": 12}));
+        let bare = instance("p", &json!({"name": "x", "id": 12, "cpuPlatform": "Unknown CPU Platform"}));
+        assert_eq!(bare.cpu_platform, "");
         assert_eq!((bare.id.as_str(), bare.internal_ip.as_str(), bare.external_ip.as_str(), bare.spot), ("12", "", "", false));
     }
 
@@ -161,9 +166,11 @@ mod tests {
         assert!(in_zones("europe-west1-b", &w(&["europe-west1"])) && in_zones("europe-west1-b", &w(&["us-east1-c", "europe-west1-b"])));
         assert!(!in_zones("europe-west10-b", &w(&["europe-west1"])) && !in_zones("europe-west1-b", &w(&["europe-west1-c"])));
 
-        let said = json!({"error": {"code": 403, "message": "Compute Engine API has not been used in project acme before or it is disabled.\nEnable it by visiting ..."}});
+        // Google's words as they come: one line, with a link and advice after the first sentence.
+        let said = json!({"error": {"code": 403, "message": "Compute Engine API has not been used in project acme before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/compute.googleapis.com/overview?project=acme then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."}});
         let e = refusal("acme", 403, &said);
-        assert!(e.contains("has not been used in project acme") && e.contains("Compute Viewer") && !e.contains("Enable it by visiting"), "{e}");
+        assert!(e.starts_with("The project acme: Compute Engine API has not been used in project acme before or it is disabled. The account OpSkills signs in with needs the role Compute Viewer"), "{e}");
+        assert!(!e.contains("Enable it by visiting") && !e.contains("console.developers"), "{e}");
         assert!(refusal("nope", 404, &json!({})).contains("There is no project nope"));
         assert_eq!(refusal("p", 500, &json!({})), "The project p: Google answered HTTP 500.");
         assert_eq!(encode("labels.env=prod AND name:web-*"), "labels.env%3Dprod%20AND%20name%3Aweb-%2A");

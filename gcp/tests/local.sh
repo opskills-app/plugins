@@ -136,6 +136,7 @@ run "KEY=$key" PROJECTS=acme-prod,acme-noapi
 fails "a project where the API is off fails the whole list"
 has "has not been used in project acme-noapi"
 has "Compute Viewer"
+hasnt "Enable it by visiting"
 hasnt '"hosts"'
 run "KEY=$key" PROJECTS=acme-nowhere
 fails "a project that isn't there"
