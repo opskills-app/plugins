@@ -176,6 +176,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: catalog
+    # One catalog at a time, whichever release it is for: two releases started together
+    # would each build and upload it, and the file of one could meet the signature of
+    # the other. The one that runs last lists every release.
+    concurrency:
+      group: catalog
+      cancel-in-progress: false
     permissions:
       contents: write # update the catalog release
     steps:
