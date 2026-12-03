@@ -474,6 +474,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "opskills-gcp"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "ring",
+ "rustls-pki-types",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "opskills-kubernetes"
 version = "0.1.0"
 dependencies = [

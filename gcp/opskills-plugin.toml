@@ -1,0 +1,77 @@
+# OpSkills plugin manifest. OpSkills shows these settings as a form and passes each
+# one to the plugin as OPSKILLS_CONFIG_<KEY>.
+name = "gcp"
+title = "Google Cloud"
+version = "0.1.0"
+type = "inventory"
+description = "Lists Compute Engine instances as hosts, with instance facts and labels as attributes."
+executable = "opskills-gcp"
+min_opskills = "0.19.0"
+license = "Apache-2.0"
+homepage = "https://github.com/opskills-app/plugins/tree/main/gcp"
+# Server environment variables the plugin may receive: where the server's own Google
+# identity is.
+env = ["GOOGLE_APPLICATION_CREDENTIALS", "GCE_METADATA_HOST"]
+
+[[settings]]
+key = "PROJECTS"
+label = "Projects"
+type = "list"
+help = "Project IDs to list, like acme-prod, acme-staging. Left empty: the project of the key below, or of the machine OpSkills runs on."
+
+[[settings]]
+key = "ZONES"
+label = "Zones or regions"
+type = "list"
+help = "Only instances there, like europe-west1 (every zone of the region) or europe-west1-b. Left empty: everywhere."
+
+[[settings]]
+key = "STATES"
+label = "Instance states"
+type = "list"
+default = "RUNNING"
+help = "Only instances in these states, like RUNNING, TERMINATED (which is what a stopped instance is called), or all for every state."
+
+[[settings]]
+key = "FILTER"
+label = "Filter"
+type = "text"
+help = "A Compute Engine filter, like labels.env=prod or name:web-*. It is passed to the API as it is."
+
+[[settings]]
+key = "ADDRESS"
+label = "Connect to"
+type = "choice"
+choices = ["internal_ip", "external_ip", "internal_dns"]
+default = "internal_ip"
+help = "The address SSH connects to, for sources with SSH settings."
+
+[[settings]]
+key = "LABEL_KEYS"
+label = "Labels that become OpSkills tags"
+type = "list"
+help = "Label keys whose values become tags, like role, team."
+
+[[settings]]
+key = "NETWORK_TAGS"
+label = "Network tags become OpSkills tags"
+type = "boolean"
+default = "true"
+
+[[settings]]
+key = "EXTRA_TAGS"
+label = "Tags for every instance"
+type = "list"
+default = "gcp"
+
+[[settings]]
+key = "KEY"
+label = "Service account key"
+type = "secret"
+help = "The secret that holds a service account's key file (JSON). Leave empty to use the OpSkills server's own Google identity: the service account of the VM or pod it runs on, or the file GOOGLE_APPLICATION_CREDENTIALS names."
+
+[[settings]]
+key = "ENDPOINT"
+label = "Endpoint"
+type = "text"
+help = "Another Compute Engine API address, for a Private Service Connect endpoint or testing. Leave empty for Google's."
