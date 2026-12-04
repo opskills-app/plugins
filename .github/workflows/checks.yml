@@ -72,6 +72,13 @@ jobs:
           cargo build --locked -p opskills-azure
           azure/tests/local.sh target/debug/opskills-azure
 
+      # The Jira plugin against a stand-in for Jira Cloud and Jira Data Center: every
+      # step and notification, Jira's error answers, paging and a busy moment.
+      - name: Jira against a stand-in
+        run: |
+          cargo build --locked -p opskills-jira
+          jira/tests/local.sh target/debug/opskills-jira
+
       - name: Python files
         run: python3 -m py_compile scripts/*.py */files/*/*.py */tests/*.py
 

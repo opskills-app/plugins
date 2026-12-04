@@ -14,6 +14,9 @@ for folder in plugins:
     def bad(msg):
         problems.append(f"{where}: {msg}")
 
+    def needs(version):
+        return tuple(int(x) for x in m.get("min_opskills", "0.0.0").split(".")) < version
+
     def settings(owner, items):
         keys = set()
         for s in items:
@@ -51,14 +54,16 @@ for folder in plugins:
         # A plugin that lists what it provides: each thing has its own settings.
         if "type" in m or "settings" in m:
             bad("with [[provides]], type and settings belong to each thing it provides, not the top")
-        if tuple(int(x) for x in m.get("min_opskills", "0.0.0").split(".")) < (0, 32, 0):
+        if needs((0, 32, 0)):
             bad("[[provides]] needs min_opskills 0.32.0 or later")
         seen = set()
         for p in provides:
             kind, name = p.get("type"), p.get("name", "")
             owner = f"{name or '?'}: "
-            if kind not in ("inventory", "step"):
-                bad(f"{owner}type must be inventory or step")
+            if kind not in ("inventory", "step", "notification"):
+                bad(f"{owner}type must be inventory, step or notification")
+            if kind == "notification" and needs((0, 42, 0)):
+                bad(f"{owner}a notification needs min_opskills 0.42.0 or later")
             if not re.fullmatch(NAME, name) or (kind, name) in seen:
                 bad(f"{owner}each thing needs a name of its own, in lowercase letters, digits and dashes")
             seen.add((kind, name))
@@ -66,14 +71,35 @@ for folder in plugins:
                 bad(f"{owner}a title of 1 to 80 characters and a description of at most 500")
             if kind != "step" and ("scope" in p or "bridge" in p):
                 bad(f"{owner}only a step has a scope or the bridge")
-            if p.get("scope", "host") not in ("host", "group"):
-                bad(f"{owner}scope must be host or group")
+            if p.get("scope", "host") not in ("host", "group", "run"):
+                bad(f"{owner}scope must be host, group or run")
+            if p.get("scope") == "run" and needs((0, 43, 0)):
+                bad(f"{owner}scope run needs min_opskills 0.43.0 or later")
             if not isinstance(p.get("bridge", False), bool):
                 bad(f"{owner}bridge must be true or false")
             args = p.get("args", [])
             if not isinstance(args, list) or len(args) > 20 or any(not isinstance(a, str) or not a or len(a) > 200 for a in args):
                 bad(f"{owner}args must be at most 20 words")
             settings(owner, p.get("settings", []))
+        connection = m.get("connection")
+        if connection is not None:
+            # Both reach the program as OPSKILLS_CONFIG_<KEY>: a connection's keys are its own.
+            owner = "[connection]: "
+            if needs((0, 41, 0)):
+                bad(f"{owner}a connection needs min_opskills 0.41.0 or later")
+            if not connection.get("title") or len(connection["title"]) > 80 or len(connection.get("description", "")) > 500:
+                bad(f"{owner}a title of 1 to 80 characters and a description of at most 500")
+            check = connection.get("check", [])
+            if not isinstance(check, list) or len(check) > 20 or any(not isinstance(a, str) or not a or len(a) > 200 for a in check):
+                bad(f"{owner}check must be at most 20 words")
+            items = connection.get("settings", [])
+            if not 1 <= len(items) <= 30:
+                bad(f"{owner}a connection has 1 to 30 settings")
+            settings(owner, items)
+            theirs = {s.get("key") for p in provides for s in p.get("settings", [])}
+            for s in items:
+                if s.get("key") in theirs:
+                    bad(f"{owner}setting {s.get('key')} is also a setting of something the plugin provides")
     else:
         if m.get("type") != "inventory":
             bad("type must be inventory, or the plugin lists what it provides in [[provides]]")

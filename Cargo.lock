@@ -493,6 +493,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "opskills-jira"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "rustls-pki-types",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "opskills-kubernetes"
 version = "0.1.0"
 dependencies = [
