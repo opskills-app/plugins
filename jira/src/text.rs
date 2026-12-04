@@ -40,10 +40,14 @@ fn tail(doc: &Value) -> Vec<String> {
     doc.get("output_tail").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
 }
 
-/// The run's one-line message, like "Deploy the shop failed (run 000123)".
+/// The run's one-line message, like "Deploy the shop failed (run 000123)", without the
+/// link to the run that OpSkills puts at its end: an issue's summary has no room for it,
+/// and comments and descriptions link the run on a line of their own.
 pub fn headline(doc: &Value) -> String {
-    let t = text(doc, "/text").trim();
-    if t.is_empty() { format!("{} {}", text(doc, "/runbook/name"), text(doc, "/event")) } else { t.lines().next().unwrap_or(t).to_string() }
+    let first = text(doc, "/text").trim().lines().next().unwrap_or("");
+    let url = text(doc, "/run/url");
+    let first = if url.is_empty() { first } else { first.strip_suffix(url).unwrap_or(first) }.trim();
+    if first.is_empty() { format!("{} {}", text(doc, "/runbook/name"), text(doc, "/event")) } else { first.to_string() }
 }
 
 /// A link to the run, in markup, when OpSkills knows its own address.
@@ -138,7 +142,7 @@ mod tests {
 
     fn failed_run() -> Value {
         json!({
-            "event": "failed", "text": "Deploy the shop failed (run 000042)",
+            "event": "failed", "text": "Deploy the shop failed (run 000042) https://ops.acme.example/#/runs/abc",
             "runbook": {"id": "0193a6f0-5b1e-7c2a-9d3e-acme00000001", "name": "Deploy the shop"},
             "run": {"number": "000042", "started_by": "maria", "duration_seconds": 75, "url": "https://ops.acme.example/#/runs/abc",
                     "failed_step": {"name": "Restart [web]", "host": "web-2", "exit_code": 3}, "error": null, "inputs": {"version": "2.4.1"}},
@@ -153,6 +157,16 @@ mod tests {
         assert_eq!(duration(5), "5s");
         assert_eq!(duration(75), "1m 15s");
         assert_eq!(duration(3725), "1h 2m 5s");
+    }
+
+    #[test]
+    fn the_headline_leaves_the_link_out() {
+        let mut doc = failed_run();
+        assert_eq!(headline(&doc), "Deploy the shop failed (run 000042)");
+        doc["text"] = json!("Deploy the shop failed (run 000042)");
+        assert_eq!(headline(&doc), "Deploy the shop failed (run 000042)");
+        doc["text"] = json!("");
+        assert_eq!(headline(&doc), "Deploy the shop failed");
     }
 
     #[test]

@@ -94,7 +94,8 @@ def notify(name, doc, conn=CLOUD, **settings):
 
 def run_doc(event, runbook="rb-1", text=None):
     return {
-        "event": event, "text": text or f"Deploy the shop {event} (run 000042)", "format": 1,
+        # As OpSkills writes it: the message, then the link to the run.
+        "event": event, "text": f"{text or f'Deploy the shop {event} (run 000042)'} https://ops.acme.example/#/runs/r-1", "format": 1,
         "runbook": {"id": runbook, "name": "Deploy the shop"},
         "run": {"id": "r-1", "number": "000042", "status": event, "started_by": "maria", "duration_seconds": 75,
                 "url": "https://ops.acme.example/#/runs/r-1", "inputs": {"version": "2.4.1"}, "shared": {},
