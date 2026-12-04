@@ -25,7 +25,7 @@ key = "SITE"
 label = "Site address"
 type = "text"
 required = true
-help = "Like https://acme.atlassian.net, or your Jira Data Center's address, like https://jira.acme.example."
+help = "Like https://your-site.atlassian.net, or your Jira Data Center's address, like https://jira.acme.example."
 
 [[connection.settings]]
 key = "USER"
@@ -51,7 +51,7 @@ help = "For a Jira Data Center whose certificate comes from your own CA: that CA
 type = "step"
 name = "create"
 title = "Create an issue"
-description = "Creates an issue and hands on its key (outputs key, id and url), once for the whole run."
+description = "Creates an issue and hands on its key (outputs key, id and url)."
 scope = "run"
 args = ["step", "create"]
 
@@ -117,7 +117,7 @@ help = "As JSON, the way Jira's REST API takes them, like {\"components\": [{\"n
 type = "step"
 name = "comment"
 title = "Comment on an issue"
-description = "Adds a comment to an issue, once for the whole run (outputs comment_id and url)."
+description = "Adds a comment to an issue (outputs comment_id and url)."
 scope = "run"
 args = ["step", "comment"]
 
@@ -140,7 +140,7 @@ help = "In Jira's wiki markup. It can use the runbook's values."
 type = "step"
 name = "move"
 title = "Move an issue to a status"
-description = "Moves an issue to a status, like In Progress or Done, through the transition its workflow has for it, once for the whole run. An issue already there stays. Outputs status."
+description = "Moves an issue to a status, like In Progress or Done, through the transition its workflow has for it. An issue already there stays. Outputs status."
 scope = "run"
 args = ["step", "move"]
 
@@ -175,7 +175,7 @@ help = "A comment added with the move."
 type = "step"
 name = "update"
 title = "Update an issue"
-description = "Changes an issue's fields, once for the whole run: its summary, description, priority, assignee, labels or any other field."
+description = "Changes an issue's fields: its summary, description, priority, assignee, labels or any other field."
 scope = "run"
 args = ["step", "update"]
 
@@ -230,7 +230,7 @@ help = "As JSON, the way Jira's REST API takes them, like {\"customfield_10020\"
 type = "step"
 name = "get"
 title = "Get an issue"
-description = "Reads an issue, once for the whole run, and hands on its key, summary, status, category (todo, in_progress or done), assignee, priority, resolution, type, labels and url, plus any fields you name, for conditions and later steps."
+description = "Reads an issue and hands on its key, summary, status, category (todo, in_progress or done), assignee, priority, resolution, type, labels and url, plus any fields you name, for conditions and later steps."
 scope = "run"
 args = ["step", "get"]
 
@@ -252,7 +252,7 @@ help = "Fields to hand on as well, by name or ID, like Story Points or customfie
 type = "step"
 name = "search"
 title = "Search with JQL"
-description = "Finds issues with a JQL query, once for the whole run, shows them as a table, and hands on count, keys and first. It can fail the step when it finds some, or none."
+description = "Finds issues with a JQL query, shows them as a table, and hands on count, keys and first. It can fail the step when it finds some, or none."
 scope = "run"
 args = ["step", "search"]
 

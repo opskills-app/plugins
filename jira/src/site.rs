@@ -18,7 +18,7 @@ const MAX_WAIT: Duration = Duration::from_secs(20);
 const MAX_ANSWER: u64 = 32_000_000;
 
 pub struct Site {
-    /// Like https://acme.atlassian.net, without a slash at the end.
+    /// Like https://your-site.atlassian.net, without a slash at the end.
     pub base: String,
     auth: String,
     /// Signs in with an email or user name (basic), not a personal access token.
@@ -43,12 +43,12 @@ impl Refusal {
 /// A site address someone typed, tidied: https, or http to this machine only.
 pub fn site_address(text: &str) -> Result<String, String> {
     let s = text.trim().trim_end_matches('/');
-    let (scheme, rest) = s.split_once("://").ok_or_else(|| format!("The site address {text:?} must start with https://, like https://acme.atlassian.net."))?;
+    let (scheme, rest) = s.split_once("://").ok_or_else(|| format!("The site address {text:?} must start with https://, like https://your-site.atlassian.net."))?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
     let name = host.rsplit_once(':').filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit())).map(|(h, _)| h).unwrap_or(host);
     let local = matches!(name, "127.0.0.1" | "localhost" | "[::1]");
     if host.is_empty() || rest.contains(char::is_whitespace) || host.contains('@') || rest.contains(['?', '#']) {
-        return Err(format!("The site address {text:?} isn't an address, like https://acme.atlassian.net."));
+        return Err(format!("The site address {text:?} isn't an address, like https://your-site.atlassian.net."));
     }
     match scheme {
         "https" => Ok(s.to_string()),
@@ -224,13 +224,13 @@ mod tests {
 
     #[test]
     fn site_addresses() {
-        assert_eq!(site_address(" https://acme.atlassian.net/ ").unwrap(), "https://acme.atlassian.net");
+        assert_eq!(site_address(" https://your-site.atlassian.net/ ").unwrap(), "https://your-site.atlassian.net");
         assert_eq!(site_address("https://jira.acme.example/jira").unwrap(), "https://jira.acme.example/jira");
         assert_eq!(site_address("http://127.0.0.1:8080").unwrap(), "http://127.0.0.1:8080");
         assert!(site_address("http://jira.acme.example").unwrap_err().contains("must start with https://"));
-        assert!(site_address("acme.atlassian.net").unwrap_err().contains("must start with https://"));
-        assert!(site_address("https://user@acme.atlassian.net").unwrap_err().contains("isn't an address"));
-        assert!(site_address("https://acme.atlassian.net?x=1").unwrap_err().contains("isn't an address"));
+        assert!(site_address("your-site.atlassian.net").unwrap_err().contains("must start with https://"));
+        assert!(site_address("https://user@your-site.atlassian.net").unwrap_err().contains("isn't an address"));
+        assert!(site_address("https://your-site.atlassian.net?x=1").unwrap_err().contains("isn't an address"));
     }
 
     #[test]

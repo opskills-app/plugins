@@ -32,7 +32,7 @@ by name.
 
 | Setting | What it is |
 |---|---|
-| **Site address** | `https://acme.atlassian.net`, or your Jira Data Center's address. HTTPS only (plain HTTP only to this machine). |
+| **Site address** | `https://your-site.atlassian.net`, or your Jira Data Center's address. HTTPS only (plain HTTP only to this machine). |
 | **Email or user name** | Jira Cloud: the email of the account the token belongs to. Jira Data Center: empty for a personal access token, or a user name for its password. |
 | **API token, personal access token or password** | A secret of the vault. |
 | **CA certificate** | For a Jira Data Center whose certificate comes from your own CA: that CA's certificate, as PEM. |
