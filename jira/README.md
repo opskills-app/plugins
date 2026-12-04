@@ -65,9 +65,15 @@ plugin uses.
 that hides its email from others needs its account ID instead) or an account ID; on
 Jira Data Center a user name.
 
-**A deploy with its change ticket**, in a runbook file:
+**A deploy with its change ticket**, as a [runbook file](https://github.com/opskills-app/opskills/blob/main/docs/runbook-files.md):
 
 ```yaml
+opskills: runbook/v1
+slug: deploy-the-shop
+name: Deploy the shop
+targets:
+  tags:
+    - web
 inputs:
   - name: version
     required: true
