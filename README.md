@@ -154,10 +154,11 @@ succeeds. Two kinds of lines are for OpSkills and aren't shown:
   `scope = "group"`, say how single hosts fared. A host reported as failed fails with
   that reason, a host reported as ok succeeds, and the rest go by the exit code.
 
-A step with `scope = "run"` runs once for the whole run, whatever the rollout: the first
-host to reach it runs it, with every host of the run in the document, and the other
-hosts take its result and outputs. Like a group step's, its settings can't use values
-that differ from host to host.
+A step with `scope = "run"` runs once for the whole run, whatever the rollout, when every
+host has got there: the steps before it are done on every host first, and the hosts go
+on after it. It runs with every host of the run in the document, and the hosts take its
+result and outputs. Like a group step's, its settings can't use values that differ from
+host to host.
 
 **A notification's program** (`type = "notification"`, OpSkills 0.42.0 or later) runs on
 the server when a run starts, succeeds, fails, runs long or waits for approval, with the

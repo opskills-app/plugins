@@ -2,8 +2,9 @@
 # form, and the connection's settings under Settings > Workspace > Connections; it passes
 # each one to the plugin as OPSKILLS_CONFIG_<KEY>.
 #
-# Every step runs once for the whole run (scope = "run"): in a runbook for many hosts,
-# "Create an issue" opens one issue, and every host gets its key.
+# Every step runs once for the whole run (scope = "run"), when every host has got there:
+# in a runbook for many hosts, "Create an issue" opens one issue, every host gets its key,
+# and a "Move an issue to a status" after the hosts' own steps runs after the last host.
 name = "jira"
 title = "Jira"
 version = "0.1.0"

@@ -39,9 +39,10 @@ by name.
 
 ## Steps
 
-Every step runs **once for the whole run**, whatever the rollout: in a runbook for ten
-hosts going one at a time, "Create an issue" opens one issue, and every host gets its
-key. The first host to reach the step runs it; the others take its result and outputs.
+Every step runs **once for the whole run**, whatever the rollout, when every host has got
+there: in a runbook for ten hosts going one at a time, "Create an issue" opens one issue
+and every host gets its key, and a "Move an issue to a status" after the deploy runs
+after the tenth host. One host runs the step; the others take its result and outputs.
 
 | Step | What it does | Outputs |
 |---|---|---|
