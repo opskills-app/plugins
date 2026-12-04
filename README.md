@@ -11,6 +11,7 @@ its server, in its own folder here. Plugins and templates are licensed **Apache-
 | [`azure`](azure/) | Inventory | Lists Azure virtual machines as hosts, with machine facts and Azure tags as attributes |
 | [`ec2`](ec2/) | Inventory | Lists Amazon EC2 instances as hosts, with instance facts and AWS tags as attributes |
 | [`gcp`](gcp/) | Inventory | Lists Google Compute Engine instances as hosts, with instance facts and labels as attributes |
+| [`jira`](jira/) | Steps, notifications | Creates, comments on, moves, updates, reads and searches Jira issues from runbooks; comments on, opens or closes an issue when a run fails or succeeds. Jira Cloud and Data Center |
 | [`kubernetes`](kubernetes/) | Steps, inventory | Applies manifests, rolls out, runs jobs and commands in pods and drains nodes, talking to the cluster's API itself; lists a cluster's nodes as hosts |
 
 ## Runbook templates
@@ -105,6 +106,7 @@ title = "Deploy a release"
 args = ["deploy"]              # the program runs as: opskills-acme deploy
 scope = "host"                 # host (the default): once for each host of the run
                                # group: once for the hosts that go together
+                               # run: once for the whole run (OpSkills 0.43.0)
 bridge = false                 # true: it runs commands on its hosts through OpSkills
 
 [[provides.settings]]
@@ -151,6 +153,24 @@ succeeds. Two kinds of lines are for OpSkills and aren't shown:
 - `::host <host id> ok` and `::host <host id> failed <why>`, in a step with
   `scope = "group"`, say how single hosts fared. A host reported as failed fails with
   that reason, a host reported as ok succeeds, and the rest go by the exit code.
+
+A step with `scope = "run"` runs once for the whole run, whatever the rollout: the first
+host to reach it runs it, with every host of the run in the document, and the other
+hosts take its result and outputs. Like a group step's, its settings can't use values
+that differ from host to host.
+
+**A notification's program** (`type = "notification"`, OpSkills 0.42.0 or later) runs on
+the server when a run starts, succeeds, fails, runs long or waits for approval, with the
+settings as `OPSKILLS_CONFIG_<KEY>`, `OPSKILLS_EVENT` and the run's document on standard
+input (its message, runbook, inputs, shared values, failed step, hosts and the end of
+its output). A line `::notice <text>` says what it did, for the run's page. OpSkills
+doesn't send a failed notification again.
+
+**A connection** (`[connection]`, OpSkills 0.41.0 or later) holds what a plugin needs to
+reach another service, like a site's address and a token, saved once per workspace. Its
+settings reach the program like its own; their keys can't be the keys of anything the
+plugin provides. `check` names the arguments of a check, like signing in, that an Admin
+runs from the connection's card. The [Jira plugin](jira/) has all three.
 
 **With `bridge = true`** the program also gets `OPSKILLS_BRIDGE_URL` and
 `OPSKILLS_BRIDGE_TOKEN`, good while the step runs, and a `reach` list in its document:

@@ -1,0 +1,402 @@
+# OpSkills plugin manifest. OpSkills shows each step's and notification's settings as a
+# form, and the connection's settings under Settings > Workspace > Connections; it passes
+# each one to the plugin as OPSKILLS_CONFIG_<KEY>.
+#
+# Every step runs once for the whole run (scope = "run"): in a runbook for many hosts,
+# "Create an issue" opens one issue, and every host gets its key.
+name = "jira"
+title = "Jira"
+version = "0.1.0"
+description = "Create, comment on, move, update, get and search Jira issues as runbook steps; and comment on, open or move an issue when a run starts, fails, succeeds or waits. Jira Cloud and Jira Data Center. Talks to Jira's REST API itself."
+executable = "opskills-jira"
+min_opskills = "0.43.0"
+license = "Apache-2.0"
+homepage = "https://github.com/opskills-app/plugins/tree/main/jira"
+# A proxy the OpSkills server reaches the internet through.
+env = ["HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"]
+
+[connection]
+title = "Jira site"
+description = "The site's address and an account that may work with the issues: on Jira Cloud its email and an API token; on Jira Data Center a personal access token, or a user name and its password."
+check = ["check"]
+
+[[connection.settings]]
+key = "SITE"
+label = "Site address"
+type = "text"
+required = true
+help = "Like https://acme.atlassian.net, or your Jira Data Center's address, like https://jira.acme.example."
+
+[[connection.settings]]
+key = "USER"
+label = "Email or user name"
+type = "text"
+help = "Jira Cloud: the email of the account the API token belongs to. Jira Data Center: leave it empty to sign in with a personal access token, or give a user name to sign in with its password."
+
+[[connection.settings]]
+key = "TOKEN"
+label = "API token, personal access token or password"
+type = "secret"
+required = true
+help = "Jira Cloud: an API token made at id.atlassian.com > Security > API tokens. Jira Data Center: a personal access token (Profile > Personal Access Tokens), or the password of the user above."
+
+[[connection.settings]]
+key = "CA"
+label = "CA certificate"
+type = "block"
+help = "For a Jira Data Center whose certificate comes from your own CA: that CA's certificate, as PEM text (-----BEGIN CERTIFICATE-----). Left empty, the site needs a certificate from a public authority."
+
+
+[[provides]]
+type = "step"
+name = "create"
+title = "Create an issue"
+description = "Creates an issue and hands on its key (outputs key, id and url), once for the whole run."
+scope = "run"
+args = ["step", "create"]
+
+[[provides.settings]]
+key = "PROJECT"
+label = "Project"
+type = "text"
+required = true
+help = "The project's key, like OPS."
+
+[[provides.settings]]
+key = "TYPE"
+label = "Issue type"
+type = "text"
+default = "Task"
+help = "As the project calls it: Task, Bug, Story, Change, Incident..."
+
+[[provides.settings]]
+key = "SUMMARY"
+label = "Summary"
+type = "text"
+required = true
+help = "It can use the runbook's values, like Deploy {{ inputs.version }} to production."
+
+[[provides.settings]]
+key = "DESCRIPTION"
+label = "Description"
+type = "block"
+help = "In Jira's wiki markup: *bold*, {{code}}, [a link|https://...], {noformat}...{noformat}."
+
+[[provides.settings]]
+key = "PRIORITY"
+label = "Priority"
+type = "text"
+help = "As the site calls it: Highest, High, Medium, Low, Lowest. Left empty, the project's default."
+
+[[provides.settings]]
+key = "LABELS"
+label = "Labels"
+type = "list"
+help = "Separated by commas. Labels can't have spaces."
+
+[[provides.settings]]
+key = "ASSIGNEE"
+label = "Assignee"
+type = "text"
+help = "Jira Cloud: an email address or an account ID. Jira Data Center: a user name. Left empty, the project's default."
+
+[[provides.settings]]
+key = "PARENT"
+label = "Parent issue"
+type = "text"
+help = "The key of the issue this one goes under: an epic, or the issue of a sub-task."
+
+[[provides.settings]]
+key = "FIELDS"
+label = "Other fields"
+type = "block"
+help = "As JSON, the way Jira's REST API takes them, like {\"components\": [{\"name\": \"web\"}], \"customfield_10020\": 5}."
+
+
+[[provides]]
+type = "step"
+name = "comment"
+title = "Comment on an issue"
+description = "Adds a comment to an issue, once for the whole run (outputs comment_id and url)."
+scope = "run"
+args = ["step", "comment"]
+
+[[provides.settings]]
+key = "ISSUE"
+label = "Issue"
+type = "text"
+required = true
+help = "The issue's key, like OPS-123. It can come from an input, {{ inputs.ticket }}, or from a step that created it, {{ shared.ticket }}."
+
+[[provides.settings]]
+key = "TEXT"
+label = "Comment"
+type = "block"
+required = true
+help = "In Jira's wiki markup. It can use the runbook's values."
+
+
+[[provides]]
+type = "step"
+name = "move"
+title = "Move an issue to a status"
+description = "Moves an issue to a status, like In Progress or Done, through the transition its workflow has for it, once for the whole run. An issue already there stays. Outputs status."
+scope = "run"
+args = ["step", "move"]
+
+[[provides.settings]]
+key = "ISSUE"
+label = "Issue"
+type = "text"
+required = true
+help = "The issue's key, like OPS-123."
+
+[[provides.settings]]
+key = "STATUS"
+label = "Status"
+type = "text"
+required = true
+help = "The status to move it to, like Done, or the name of the transition, like Resolve."
+
+[[provides.settings]]
+key = "RESOLUTION"
+label = "Resolution"
+type = "text"
+help = "Like Done or Won't Do, for a transition that asks for one. Many set it by themselves."
+
+[[provides.settings]]
+key = "COMMENT"
+label = "Comment"
+type = "block"
+help = "A comment added with the move."
+
+
+[[provides]]
+type = "step"
+name = "update"
+title = "Update an issue"
+description = "Changes an issue's fields, once for the whole run: its summary, description, priority, assignee, labels or any other field."
+scope = "run"
+args = ["step", "update"]
+
+[[provides.settings]]
+key = "ISSUE"
+label = "Issue"
+type = "text"
+required = true
+help = "The issue's key, like OPS-123."
+
+[[provides.settings]]
+key = "SUMMARY"
+label = "Summary"
+type = "text"
+help = "Left empty, it stays."
+
+[[provides.settings]]
+key = "DESCRIPTION"
+label = "Description"
+type = "block"
+help = "Left empty, it stays."
+
+[[provides.settings]]
+key = "PRIORITY"
+label = "Priority"
+type = "text"
+
+[[provides.settings]]
+key = "ASSIGNEE"
+label = "Assignee"
+type = "text"
+help = "Jira Cloud: an email address or an account ID. Jira Data Center: a user name. The word none leaves it unassigned."
+
+[[provides.settings]]
+key = "LABELS_ADD"
+label = "Add labels"
+type = "list"
+
+[[provides.settings]]
+key = "LABELS_REMOVE"
+label = "Remove labels"
+type = "list"
+
+[[provides.settings]]
+key = "FIELDS"
+label = "Other fields"
+type = "block"
+help = "As JSON, the way Jira's REST API takes them, like {\"customfield_10020\": 8}."
+
+
+[[provides]]
+type = "step"
+name = "get"
+title = "Get an issue"
+description = "Reads an issue, once for the whole run, and hands on its key, summary, status, category (todo, in_progress or done), assignee, priority, resolution, type, labels and url, plus any fields you name, for conditions and later steps."
+scope = "run"
+args = ["step", "get"]
+
+[[provides.settings]]
+key = "ISSUE"
+label = "Issue"
+type = "text"
+required = true
+help = "The issue's key, like OPS-123."
+
+[[provides.settings]]
+key = "FIELDS"
+label = "More fields"
+type = "list"
+help = "Fields to hand on as well, by name or ID, like Story Points or customfield_10020. Each becomes an output named after its ID."
+
+
+[[provides]]
+type = "step"
+name = "search"
+title = "Search with JQL"
+description = "Finds issues with a JQL query, once for the whole run, shows them as a table, and hands on count, keys and first. It can fail the step when it finds some, or none."
+scope = "run"
+args = ["step", "search"]
+
+[[provides.settings]]
+key = "JQL"
+label = "JQL"
+type = "block"
+required = true
+help = "Like project = OPS AND priority = Highest AND statusCategory != Done."
+
+[[provides.settings]]
+key = "FIELDS"
+label = "Columns"
+type = "list"
+default = "summary, status, assignee"
+help = "Fields to show for each issue, by name or ID."
+
+[[provides.settings]]
+key = "LIMIT"
+label = "At most"
+type = "number"
+default = "50"
+help = "How many issues to read, up to 1000."
+
+[[provides.settings]]
+key = "FAIL_WHEN"
+label = "Fail the step when"
+type = "choice"
+choices = ["never", "found", "none_found"]
+default = "never"
+help = "found: it finds any issue, for example an open incident before a deploy. none_found: it finds none, for example no approved change."
+
+
+[[provides]]
+type = "notification"
+name = "comment"
+title = "Comment on an issue"
+description = "Adds a comment about the run to an issue, like the ticket the run was for."
+args = ["notify", "comment"]
+
+[[provides.settings]]
+key = "ISSUE"
+label = "Issue"
+type = "text"
+required = true
+help = "The issue's key. It can come from the run, like {{ run.inputs.ticket }} or {{ run.shared.ticket }}."
+
+[[provides.settings]]
+key = "TEXT"
+label = "Comment"
+type = "block"
+help = "In Jira's wiki markup. Left empty: the run's one-line message with a link to it, and the last lines of a failed run's output."
+
+
+[[provides]]
+type = "notification"
+name = "create"
+title = "Open an issue"
+description = "Opens an issue about the run, like a bug when it fails. While one it opened is still open, it comments on that one instead."
+args = ["notify", "create"]
+
+[[provides.settings]]
+key = "PROJECT"
+label = "Project"
+type = "text"
+required = true
+help = "The project's key, like OPS."
+
+[[provides.settings]]
+key = "TYPE"
+label = "Issue type"
+type = "text"
+default = "Task"
+
+[[provides.settings]]
+key = "SUMMARY"
+label = "Summary"
+type = "text"
+help = "Left empty: the run's one-line message."
+
+[[provides.settings]]
+key = "DESCRIPTION"
+label = "Description"
+type = "block"
+help = "Left empty: the runbook, who started the run, how long it took, what failed and the last lines of its output, with a link to the run."
+
+[[provides.settings]]
+key = "PRIORITY"
+label = "Priority"
+type = "text"
+
+[[provides.settings]]
+key = "LABELS"
+label = "Labels"
+type = "list"
+
+[[provides.settings]]
+key = "ASSIGNEE"
+label = "Assignee"
+type = "text"
+help = "Jira Cloud: an email address or an account ID. Jira Data Center: a user name."
+
+[[provides.settings]]
+key = "FIELDS"
+label = "Other fields"
+type = "block"
+help = "As JSON, the way Jira's REST API takes them."
+
+[[provides.settings]]
+key = "ONE_OPEN"
+label = "One open issue at a time"
+type = "boolean"
+default = "true"
+help = "While an issue this opened for the runbook isn't done, comment on it instead of opening another. The issue carries the label opskills-<runbook>."
+
+
+[[provides]]
+type = "notification"
+name = "move"
+title = "Move an issue to a status"
+description = "Moves an issue to a status, like Done when a run succeeds: the run's ticket, or the open issue \"Open an issue\" opened for this runbook."
+args = ["notify", "move"]
+
+[[provides.settings]]
+key = "ISSUE"
+label = "Issue"
+type = "text"
+help = "The issue's key, like {{ run.inputs.ticket }}. Left empty: the open issue that \"Open an issue\" opened for this runbook, if there is one."
+
+[[provides.settings]]
+key = "STATUS"
+label = "Status"
+type = "text"
+default = "Done"
+help = "The status to move it to, or the name of the transition."
+
+[[provides.settings]]
+key = "RESOLUTION"
+label = "Resolution"
+type = "text"
+help = "For a transition that asks for one."
+
+[[provides.settings]]
+key = "COMMENT"
+label = "Comment"
+type = "block"
+help = "Left empty: the run's one-line message with a link to it."
