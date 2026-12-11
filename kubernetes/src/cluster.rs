@@ -119,7 +119,12 @@ impl Access {
             }
             None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
         }
-        let builder = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        // rustls 0.23.48 marks its ring provider as deprecated, because ring has no
+        // post-quantum key exchange. The plugins stay on ring (one static program, no C
+        // toolchain to build it), with the key exchange they have always offered.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let builder = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
             .with_safe_default_protocol_versions()
             .map_err(|e| format!("TLS can't start: {e}."))?
             .with_root_certificates(roots);
