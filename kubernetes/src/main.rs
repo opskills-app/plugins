@@ -17,7 +17,20 @@ mod table;
 
 use std::process::ExitCode;
 
+/// TLS with ring. ureq is built without a crypto provider of its own, because the one
+/// its `rustls` feature picks (aws-lc-rs since ureq 3.6) needs a C compiler and cmake to
+/// build. So the provider is named here, once, before the first request.
+fn use_ring() {
+    // rustls 0.23.48 marks its ring provider as deprecated, because ring has no
+    // post-quantum key exchange. The plugins stay on ring: one static program each.
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    // An error means a provider is already set, which is as good.
+    let _ = provider.install_default();
+}
+
 fn main() -> ExitCode {
+    use_ring();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match (args.first().map(String::as_str), args.get(1).map(String::as_str)) {
         (Some("step"), Some(name)) => steps::run(name),

@@ -427,6 +427,7 @@ dependencies = [
 name = "opskills-azure"
 version = "0.1.0"
 dependencies = [
+ "rustls",
  "serde_json",
  "ureq",
 ]
@@ -438,6 +439,7 @@ dependencies = [
  "hex",
  "hmac",
  "quick-xml",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -450,6 +452,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "ring",
+ "rustls",
  "rustls-pki-types",
  "serde_json",
  "ureq",
@@ -460,6 +463,7 @@ name = "opskills-jira"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "rustls",
  "rustls-pki-types",
  "serde_json",
  "ureq",
