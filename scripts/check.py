@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check every plugin folder: a valid manifest whose version matches its Cargo.toml, a
-README, and settings OpSkills accepts."""
+README, and settings OpSkills accepts. And the lock file: no TLS library but rustls on
+ring."""
 import pathlib, re, sys, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -116,6 +117,14 @@ for folder in plugins:
             bad(f"env {pattern!r} must be a variable name, or a prefix ending in *")
 if not plugins:
     problems.append("no plugins found")
+# TLS is rustls on ring: every plugin is one static program, built without a C compiler.
+# A dependency update can switch that without a line of ours changing (ureq 3.6 did), so
+# the lock file is read for the crates that would bring another TLS library in.
+UNWANTED = ("aws-lc-rs", "aws-lc-sys", "aws-lc-fips-sys", "native-tls", "openssl-sys")
+locked = {p["name"] for p in tomllib.loads((ROOT / "Cargo.lock").read_text()).get("package", [])}
+for name in UNWANTED:
+    if name in locked:
+        problems.append(f"Cargo.lock has {name}: the plugins use rustls with ring only (see use_ring in a plugin's main.rs)")
 for p in problems:
     print(p, file=sys.stderr)
 if problems:

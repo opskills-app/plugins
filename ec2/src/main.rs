@@ -97,7 +97,20 @@ fn run() -> Result<String, String> {
     serde_json::to_string(&serde_json::json!({ "hosts": hosts })).map_err(|e| e.to_string())
 }
 
+/// TLS with ring. ureq is built without a crypto provider of its own, because the one
+/// its `rustls` feature picks (aws-lc-rs since ureq 3.6) needs a C compiler and cmake to
+/// build. So the provider is named here, once, before the first request.
+fn use_ring() {
+    // rustls 0.23.48 marks its ring provider as deprecated, because ring has no
+    // post-quantum key exchange. The plugins stay on ring: one static program each.
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    // An error means a provider is already set, which is as good.
+    let _ = provider.install_default();
+}
+
 fn main() -> ExitCode {
+    use_ring();
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("opskills-ec2 {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
